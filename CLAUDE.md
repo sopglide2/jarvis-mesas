@@ -66,6 +66,8 @@ está bien y suma por cuenta para comparar con el banco.
 - `npm install` — instalar dependencias
 - `npm run dev` — servidor local
 - `npm run build` — compilar a `dist/` (lo que publica Netlify)
+- `npm test` — pruebas de los cálculos del cuadre (`tests/`). Todo cambio en
+  `src/lib/calculos.js` debe mantenerlas en verde y agregar casos nuevos.
 
 ## Estructura
 
@@ -76,6 +78,11 @@ src/
   providers/SmoothScroll.jsx Lenis + sincronización con GSAP
   components/ui/            componentes premium reutilizables
   components/layout/        encabezado y estructura
-  data/                     datos fijos (áreas)
+  lib/supabase.js           cliente de Supabase (URL + clave pública)
+  lib/calculos.js           cuadre: mesas, por cobrar, 50% Pachamama, saldo
+  lib/noche.js              sábado de la preventa (fechas locales)
+  providers/AuthProvider.jsx sesión + si la persona es miembro del equipo
+  hooks/useDatosNoche.js    áreas, combos, cuentas y pagos en vivo
+  screens/                  Acceso, SinAcceso, Inicio
 public/img/                 imágenes de mesas y logo
 ```

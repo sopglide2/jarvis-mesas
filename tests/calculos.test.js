@@ -1,0 +1,72 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { resumirMesas, totalesNoche, cuadrePorCuenta } from '../src/lib/calculos.js'
+
+const combos = new Map([
+  [1, { id: 1, nombre: 'Cumpleañero', precio: 980, es_pachamama: false }],
+  [2, { id: 2, nombre: 'Pachamama', precio: 1300, es_pachamama: true }],
+])
+const cuentas = [
+  { id: 10, nombre: 'PACHA SUNSET', es_principal: true },
+  { id: 11, nombre: 'MAMA', es_mama: true },
+  { id: 12, nombre: 'PARTHIUM' },
+]
+let n = 0
+const pago = (o) => ({ id: ++n, created_at: `2026-12-1${n % 9}T10:00:00Z`, comision: 0, cierre: 'parcial', ...o })
+
+test('pago en dos partes completa el combo', () => {
+  const m = resumirMesas([
+    pago({ area_id: 1, mesa: 2, combo_id: 1, precio_combo: 980, monto: 500, cliente: 'Mikaela' }),
+    pago({ area_id: 1, mesa: 2, monto: 480 }),
+  ], combos).get('1|2')
+  assert.equal(m.pagado, 980)
+  assert.equal(m.completo, true)
+  assert.equal(m.falta, 0)
+  assert.equal(m.cliente, 'Mikaela')
+})
+
+test('pago parcial deja saldo por cobrar', () => {
+  const t = totalesNoche([pago({ area_id: 1, mesa: 3, combo_id: 1, precio_combo: 980, monto: 500 })], combos)
+  assert.equal(t.porCobrar, 480)
+  assert.equal(t.mesasVendidas, 1)
+})
+
+test('comisión del relacionador cierra el combo sin deuda', () => {
+  const m = resumirMesas([
+    pago({ area_id: 2, mesa: 1, combo_id: 1, precio_combo: 980, monto: 880, cierre: 'completo', comision: 100 }),
+  ], combos).get('2|1')
+  assert.equal(m.completo, true)
+  assert.equal(m.falta, 0)
+  assert.equal(m.comision, 100)
+})
+
+test('decimales exactos (sin errores de coma flotante)', () => {
+  const t = totalesNoche([
+    pago({ area_id: 3, mesa: 1, monto: 0.1 }),
+    pago({ area_id: 3, mesa: 2, monto: 0.2 }),
+  ], combos)
+  assert.equal(t.total, 0.3)
+})
+
+test('reproduce el cuadre real del 06-12-25 (saldo 18.970)', () => {
+  // PACHA SUNSET cobró 21.670, con 6 Pachamama de 1.300 (50% a MAMA = 3.900).
+  // MAMA cobró 2 Pachamama: 1.400 y 1.000 (50% vuelve a PACHA = 1.200).
+  const pagos = [
+    ...Array.from({ length: 6 }, (_, i) => pago({ area_id: 4, mesa: i + 1, combo_id: 2, monto: 1300, cuenta_id: 10 })),
+    pago({ area_id: 4, mesa: 20, combo_id: 1, monto: 21670 - 7800, cuenta_id: 10 }),
+    pago({ area_id: 4, mesa: 7, combo_id: 2, monto: 1400, cuenta_id: 11 }),
+    pago({ area_id: 4, mesa: 8, combo_id: 2, monto: 1000, cuenta_id: 11 }),
+  ]
+  const r = cuadrePorCuenta(pagos, cuentas, combos)
+  assert.equal(r.filas.find((f) => f.cuenta.id === 10).total, 21670)
+  assert.equal(r.filas.find((f) => f.cuenta.id === 11).total, 2400)
+  assert.equal(r.transferenciaAMama, 3900)
+  assert.equal(r.transferenciaAPrincipal, 1200)
+  assert.equal(r.saldoPrincipal, 18970)
+})
+
+test('pagos sin cuenta se separan y no entran al reparto', () => {
+  const r = cuadrePorCuenta([pago({ area_id: 1, mesa: 1, combo_id: 2, monto: 1300, cuenta_id: null })], cuentas, combos)
+  assert.equal(r.filas.at(-1).cuenta.nombre, 'SIN CUENTA')
+  assert.equal(r.transferenciaAMama, 0)
+})

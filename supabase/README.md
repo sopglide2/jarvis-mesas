@@ -5,6 +5,9 @@ Las migraciones de `migrations/` se aplican en orden:
 1. `…_esquema_inicial.sql` — tablas (`miembros`, `areas`, `combos`, `cuentas`, `pagos`, `cuadres`), seguridad por filas y tiempo real.
 2. `…_storage_comprobantes.sql` — bucket privado `comprobantes` para las fotos.
 3. `…_datos_iniciales.sql` — áreas, combos con precio base y cuentas (sin números completos).
+4. `…_politicas_admin_sin_select.sql` — separa las políticas de admin para que cada lectura evalúe una sola política.
+
+Proyecto: **jarvis-mesas** (`uyzkbalryhbgrzkgpczq`, región São Paulo). Las 4 migraciones ya están aplicadas.
 
 ## Quién puede hacer qué
 
@@ -23,3 +26,15 @@ Crear una cuenta en la app **no** da acceso: un admin tiene que agregar a la per
 - **Comprobante repetido:** el número de transacción es único (se compara sin espacios, guiones ni mayúsculas).
 - **Montos:** siempre mayores a 0; la comisión del relacionador no puede ser negativa.
 - **Una sola cuenta principal** (PACHA SUNSET) y **una sola cuenta MAMA**.
+
+## Agregar a alguien al equipo
+
+1. La persona crea su cuenta en la app ("Crear cuenta") y confirma su correo.
+2. En Supabase → SQL Editor, el admin ejecuta:
+
+```sql
+insert into public.miembros (user_id, nombre, rol)
+select id, 'Nombre de la persona', 'operador'   -- o 'admin'
+from auth.users where email = 'correo@de-la-persona.com';
+```
+3. La persona toca "Revisar de nuevo" en la app.

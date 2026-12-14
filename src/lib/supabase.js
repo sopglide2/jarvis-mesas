@@ -1,13 +1,13 @@
 import { createClient } from '@supabase/supabase-js'
 
-// La URL y la clave pública (publishable/anon) se leen de variables de entorno.
-// La clave pública puede estar en el navegador: la seguridad la ponen las
-// políticas RLS de supabase/migrations (solo miembros del equipo ven datos).
-const url = import.meta.env.VITE_SUPABASE_URL
-const key = import.meta.env.VITE_SUPABASE_ANON_KEY
+// URL y clave PÚBLICA del proyecto jarvis-mesas. Esta clave está hecha para
+// ir en el navegador: la seguridad la ponen las políticas RLS de
+// supabase/migrations (solo los miembros del equipo ven o escriben datos).
+// Se pueden reemplazar con VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY.
+// Nunca pongas aquí la clave service_role ni la de la IA.
+const url = import.meta.env.VITE_SUPABASE_URL || 'https://uyzkbalryhbgrzkgpczq.supabase.co'
+const key = import.meta.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_egtcv3kijPOuVpgX0W7N9Q_ebmBSezB'
 
-export const supabaseConfigurado = Boolean(url && key)
-
-export const supabase = supabaseConfigurado
-  ? createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true } })
-  : null
+export const supabase = createClient(url, key, {
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+})

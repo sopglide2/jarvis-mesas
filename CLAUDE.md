@@ -1,0 +1,72 @@
+# Jarvis · Mesas Pacha — guía del proyecto
+
+Sistema para cuadrar la preventa de mesas de los sábados: se pega el mensaje de
+WhatsApp y la foto del comprobante, Jarvis lee los datos, pregunta si cada uno
+está bien y suma por cuenta para comparar con el banco.
+
+## Reglas obligatorias en cada cambio
+
+1. **Animaciones: siempre GSAP.** Importa solo desde `@/lib/gsap`
+   (`gsap`, `ScrollTrigger`, `useGSAP`). Dentro de componentes usa `useGSAP`
+   con `scope`, nunca `useEffect` para animar. No agregues otras librerías de
+   animación (Framer Motion, anime.js, AOS, etc.).
+2. **Scroll: siempre Lenis**, ya montado en `src/providers/SmoothScroll.jsx` y
+   sincronizado con el reloj de GSAP. No crees otra instancia. Para desplazar,
+   usa `useLenis()` → `lenis?.scrollTo(destino)`. En modales o listas con
+   scroll propio, pon `data-lenis-prevent` en el contenedor.
+3. **Interfaz estilo React Bits / 21st.dev.** Usa y amplía los componentes de
+   `src/components/ui/` (`Button`, `SpotlightCard`, `SplitText`, `ShinyText`,
+   `Magnet`, `CountUp`, `Reveal`). Si hace falta uno nuevo, créalo ahí con el
+   mismo estilo: pocas piezas, borde fino `border-line`, profundidad con
+   sombra, un solo movimiento con intención. Nada de plantillas genéricas.
+4. **Respeta `prefers-reduced-motion`**: toda animación nueva revisa
+   `prefersReducedMotion()` y queda quieta si está activo.
+5. **Estilos con Tailwind v4** y los tokens de `src/index.css`
+   (`bg-night`, `bg-panel`, `text-gold`, `text-mute`, `border-line`,
+   `font-display`…). Combina clases con `cn()` de `@/lib/cn`. No uses
+   colores sueltos fuera del tema salvo para casos puntuales.
+6. **Pensado para celular primero**: botones de 44px mínimo, nada que
+   ensanche una pantalla de 360px, números con la clase `tabular`.
+7. **Textos de la interfaz en español** (Bolivia), montos como `Bs. 1.300`
+   (`toLocaleString('es-BO')`).
+
+## Seguridad (el repositorio es público)
+
+- Nunca subas claves, tokens, números de cuenta completos ni datos de clientes.
+- Las claves van en variables de entorno de Netlify; en local en `.env`
+  (ignorado por git). Plantilla: `.env.example`.
+- Los datos reales (pagos, cuentas, combos, precios) viven en Supabase.
+
+## Reglas de negocio (para cuando se programen las pantallas)
+
+- Mensaje de WhatsApp: línea 1 área + mesa (`pacha 2`; Cholet a veces sin
+  número), línea 2 cliente, línea 3 combo. Más la foto del comprobante.
+- Cuentas destino: PACHA SUNSET (principal), PARTHIUM y MAMA. Algunos bancos
+  ocultan el número; se reconoce por los últimos dígitos.
+- Pagos en partes: una mesa puede tener varios pagos hasta completar el combo.
+- Comisión de relacionador: si entra menos que el precio (980 → 880 o 930),
+  preguntar si es pago parcial o comisión. Pachamama 1300 también se cobra
+  como 1200, 1000 o 900 por comisión.
+- Pachamama: el 50% de lo cobrado pasa a MAMA si entró a PACHA SUNSET; si
+  entró a otra cuenta, el 50% vuelve a PACHA SUNSET.
+- Jarvis siempre confirma dato por dato antes de guardar y avisa de
+  comprobantes repetidos (mismo número de transacción).
+
+## Comandos
+
+- `npm install` — instalar dependencias
+- `npm run dev` — servidor local
+- `npm run build` — compilar a `dist/` (lo que publica Netlify)
+
+## Estructura
+
+```
+src/
+  lib/gsap.js               GSAP + plugins registrados (único punto de entrada)
+  lib/cn.js                 unir clases de Tailwind
+  providers/SmoothScroll.jsx Lenis + sincronización con GSAP
+  components/ui/            componentes premium reutilizables
+  components/layout/        encabezado y estructura
+  data/                     datos fijos (áreas)
+public/img/                 imágenes de mesas y logo
+```

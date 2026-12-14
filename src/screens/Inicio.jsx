@@ -1,6 +1,7 @@
 import { asset } from '@/lib/asset'
 import { useMemo, useState } from 'react'
 import Header from '@/components/layout/Header.jsx'
+import NuevoComprobante from '@/screens/NuevoComprobante.jsx'
 import { CountUp, Reveal, ShinyText, SplitText, SpotlightCard } from '@/components/ui'
 import useDatosNoche from '@/hooks/useDatosNoche'
 import { totalesNoche } from '@/lib/calculos'
@@ -18,7 +19,8 @@ const moverSemana = (iso, dias) => {
 
 export default function Inicio() {
   const [noche, setNoche] = useState(proximoSabado)
-  const { areas, combosPorId, pagos, estado, error } = useDatosNoche(noche)
+  const [nuevo, setNuevo] = useState(false)
+  const { areas, combos, cuentas, combosPorId, pagos, estado, error } = useDatosNoche(noche)
   const t = useMemo(() => totalesNoche(pagos, combosPorId), [pagos, combosPorId])
   const totalMesas = areas.reduce((s, a) => s + a.mesas, 0)
 
@@ -37,7 +39,17 @@ export default function Inicio() {
 
   return (
     <>
-      <Header />
+      <Header onNuevo={estado === 'error' ? undefined : () => setNuevo(true)} />
+      {nuevo && (
+        <NuevoComprobante
+          noche={noche}
+          areas={areas}
+          combos={combos}
+          cuentas={cuentas}
+          combosPorId={combosPorId}
+          alCerrar={() => setNuevo(false)}
+        />
+      )}
       <main className="mx-auto max-w-6xl px-4 pb-24 sm:px-6">
         <section className="pt-12 sm:pt-16">
           <p className="mb-4 text-sm font-medium">

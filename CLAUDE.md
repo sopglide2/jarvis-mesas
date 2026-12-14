@@ -72,7 +72,7 @@ está bien y suma por cuenta para comparar con el banco.
 - Publicación: al unir a `main`, `.github/workflows/publicar.yml` prueba,
   compila y publica en https://sopglide2.github.io/jarvis-mesas/ (la app usa
   `base: '/jarvis-mesas/'`; rutas a `public/` siempre con `asset()`).
-- `npm test` — pruebas de los cálculos del cuadre (`tests/`). Todo cambio en
+- `npm test` — pruebas del cuadre y de la lectura de mensajes y comprobantes (`tests/`). Todo cambio en
   `src/lib/calculos.js` debe mantenerlas en verde y agregar casos nuevos.
 
 ## Estructura
@@ -89,6 +89,10 @@ src/
   lib/noche.js              sábado de la preventa (fechas locales)
   providers/AuthProvider.jsx sesión + si la persona es miembro del equipo
   hooks/useDatosNoche.js    áreas, combos, cuentas y pagos en vivo
-  screens/                  Acceso, SinAcceso, Inicio
+  lib/lectura/              leer el mensaje de WhatsApp y el comprobante (gratis, sin IA):
+                            PDF con pdf.js, fotos con Tesseract (OCR), reglas de texto
+  lib/registro.js           cuánto falta en la mesa, parcial o comisión, fila a guardar
+  lib/pagos.js              repetidos, pagos de la mesa, subir archivo y guardar
+  screens/                  Acceso, SinAcceso, Inicio, NuevoComprobante
 public/img/                 imágenes de mesas y logo
 ```

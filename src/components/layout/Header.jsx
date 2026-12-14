@@ -2,7 +2,7 @@ import { asset } from '@/lib/asset'
 import { Button, Magnet } from '@/components/ui'
 import { useAuth } from '@/providers/AuthProvider.jsx'
 
-export default function Header() {
+export default function Header({ onNuevo }) {
   const { miembro, salir } = useAuth()
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-night/70 backdrop-blur-xl">
@@ -15,7 +15,7 @@ export default function Header() {
         </a>
         <div className="flex items-center gap-2">
           <Magnet strength={0.25}>
-            <Button disabled title="Disponible en la siguiente etapa">
+            <Button onClick={onNuevo} disabled={!onNuevo}>
               <span className="text-lg leading-none">+</span>
               <span className="whitespace-nowrap">Nuevo<span className="hidden sm:inline"> comprobante</span></span>
             </Button>

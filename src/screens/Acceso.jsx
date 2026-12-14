@@ -25,7 +25,7 @@ export default function Acceso() {
     const { data, error } =
       modo === 'entrar'
         ? await supabase.auth.signInWithPassword({ email, password: clave })
-        : await supabase.auth.signUp({ email, password: clave, options: { emailRedirectTo: window.location.origin } })
+        : await supabase.auth.signUp({ email, password: clave, options: { emailRedirectTo: window.location.origin + import.meta.env.BASE_URL } })
     setEnviando(false)
     if (error) return setAviso({ tipo: 'error', texto: traducir(error.message) })
     if (modo === 'crear' && !data.session)

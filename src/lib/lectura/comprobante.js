@@ -1,0 +1,158 @@
+// Lee el texto de un comprobante bancario (sacado de un PDF o de una foto)
+// y devuelve los datos para confirmar. Solo reglas de texto: sin IA, gratis.
+import { leerMonto, normalizar } from './texto.js'
+
+const BANCOS = [
+  ['BCP', /\bbcp\b|banco de credito/],
+  ['BNB', /\bbnb\b|banco nacional de bolivia/],
+  ['Banco Unión', /banco union|\bunion\b/],
+  ['Mercantil Santa Cruz', /mercantil/],
+  ['Banco Ganadero', /ganadero/],
+  ['BancoSol', /bancosol|banco sol\b/],
+  ['Banco Económico', /economico/],
+  ['Banco Fassil', /fassil/],
+  ['Banco FIE', /\bfie\b/],
+  ['Banco Bisa', /\bbisa\b/],
+  ['Tigo Money', /tigo ?money/],
+  ['Banco Prodem', /prodem/],
+]
+
+// Etiquetas que suelen ir antes de cada dato (en texto normalizado)
+const ET_MONTO = /(?:la suma de(?: bs\.?)?|monto|importe|total|valor)(?: (?:transferido|debitado|enviado|pagado|de la transaccion|bs|bob))*/
+const ET_OPERACION = /(?:n(?:ro|umero|o|°|º)?\.? ?(?:de )?(?:transaccion|operacion|comprobante|tramite|referencia|bancarizacion)|codigo de (?:transaccion|operacion)|id de transaccion|transaccion|bancarizacion|referencia|comprobante)/
+const ET_PAGADOR = /(?:nombre del originante|originante|ordenante|remitente|titular de origen|titular origen|enviado por|pagador|^de(?= ?:))/
+const ET_DESTINO = /(?:cuenta destino|cuenta de destino|cuenta abono|cuenta beneficiario|a la cuenta|destinatario|beneficiario|para|cuenta)/
+
+/** Normaliza cada línea sin juntar las líneas. */
+const normalizarLineas = (s) => String(s ?? '').split('\n').map(normalizar).join('\n')
+
+const MESES = { ene: 1, feb: 2, mar: 3, abr: 4, may: 5, jun: 6, jul: 7, ago: 8, sep: 9, set: 9, oct: 10, nov: 11, dic: 12 }
+
+const lineasDe = (texto) =>
+  String(texto ?? '')
+    .split(/\r?\n/)
+    .map((l) => l.replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+
+/** Valor que sigue a una etiqueta: en la misma línea ("Monto: 980") o en la siguiente. */
+function valorTras(lineas, etiqueta, valido) {
+  for (let i = 0; i < lineas.length; i++) {
+    const n = normalizar(lineas[i])
+    const m = n.match(new RegExp(`^(?:.*?\\b)?${etiqueta.source}\\b\\s*[:\\-.]?\\s*(.*)$`))
+    if (!m) continue
+    // Recorta el valor original con el mismo largo que el normalizado
+    const resto = lineas[i].slice(lineas[i].length - m[1].length).trim()
+    if (resto && valido(resto)) return resto
+    if (i + 1 < lineas.length && valido(lineas[i + 1])) return lineas[i + 1]
+  }
+  return null
+}
+
+function leerMontoDe(lineas, texto) {
+  const conMoneda = (s) => /\d/.test(s) && leerMonto(s.match(/[\d][\d.,\s]*/)?.[0]) != null
+  const v = valorTras(lineas, ET_MONTO, conMoneda)
+  if (v) return leerMonto(v.match(/\d[\d.,]*(?:\s\d{3})*/)[0])
+  // Si no hay etiqueta: la cifra que va junto a "Bs" o "BOB"
+  const m = texto.match(/(?:bs\.?|bob)[\s:]*([\d][\d.,]*)/i) || texto.match(/([\d][\d.,]*)\s*(?:bs\.?|bob)\b/i)
+  return m ? leerMonto(m[1]) : null
+}
+
+function leerOperacion(lineas) {
+  const esFecha = /\d{1,2}[/.]\d{1,2}[/.]\d{2,4}|\d{1,2}:\d{2}/
+  const v = valorTras(lineas, ET_OPERACION, (s) => !esFecha.test(s) && /\d{4,}/.test(s.replace(/[\s-]/g, '')))
+  if (!v) return null
+  const m = v.match(/[A-Za-z0-9][A-Za-z0-9\-\s]{3,}[A-Za-z0-9]/)
+  return m ? m[0].replace(/\s+/g, '') : null
+}
+
+function leerFecha(texto) {
+  const t = normalizarLineas(texto)
+  let d, mes, a
+  let m = t.match(/\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})\b/)
+  if (m) [, d, mes, a] = m
+  else if ((m = t.match(/\b(\d{4})-(\d{2})-(\d{2})\b/))) [, a, mes, d] = m
+  else if ((m = t.match(/\b(\d{1,2})(?: de)? (ene|feb|mar|abr|may|jun|jul|ago|sep|set|oct|nov|dic)[a-z]*\.?(?: de)?,? (\d{4})\b/))) {
+    ;[, d, mes, a] = m
+    mes = MESES[mes]
+  } else return null
+  a = Number(a) < 100 ? 2000 + Number(a) : Number(a)
+  // Hora: la de la línea de la fecha o de "hora"; si no, una con segundos.
+  // (Así no se toma la hora del reloj del teléfono en una captura de pantalla.)
+  const reHora = /\b(\d{1,2}):(\d{2})(?::\d{2})?\s*(a\.? ?m|p\.? ?m)?/
+  const lineas = t.split('\n')
+  const h =
+    lineas.filter((l) => l.includes(m[0]) || /\bhora\b/.test(l)).map((l) => l.match(reHora)).find(Boolean) ??
+    t.match(/\b(\d{1,2}):(\d{2}):\d{2}\s*(a\.? ?m|p\.? ?m)?/) ??
+    t.match(reHora)
+  let hora = h ? Number(h[1]) : 0
+  if (h?.[3]?.startsWith('p') && hora < 12) hora += 12
+  if (h?.[3]?.startsWith('a') && hora === 12) hora = 0
+  const pad = (n) => String(n).padStart(2, '0')
+  if (Number(mes) < 1 || Number(mes) > 12 || Number(d) < 1 || Number(d) > 31) return null
+  // Hora de Bolivia (UTC-4)
+  return `${a}-${pad(mes)}-${pad(d)}T${pad(hora)}:${pad(h ? h[2] : 0)}:00-04:00`
+}
+
+/** Cuenta destino: por nombre (PACHA SUNSET) o por los últimos dígitos (…307). */
+function leerCuenta(lineas, texto, cuentas) {
+  const t = normalizar(texto)
+  for (const c of cuentas) {
+    if (c.nombre && t.includes(normalizar(c.nombre))) {
+      return { cuenta: c, leida: c.nombre }
+    }
+  }
+  // Números de cuenta, completos u ocultos: 201-5091234-3-07, 201****307, ****307
+  const destino = valorTras(lineas, ET_DESTINO, (s) => /\d{3,}/.test(s)) ?? ''
+  const fuentes = [destino, texto]
+  for (const f of fuentes) {
+    const numeros = f.match(/[\d*xX•][\d*xX•\-\s]{2,}\d/g) ?? []
+    for (const num of numeros) {
+      const digitos = num.replace(/[^\d]/g, '')
+      for (const c of cuentas) {
+        if (c.terminacion && digitos.length >= 3 && digitos.endsWith(c.terminacion)) {
+          return { cuenta: c, leida: num.trim() }
+        }
+      }
+    }
+  }
+  return { cuenta: null, leida: null }
+}
+
+function leerPagador(lineas) {
+  const v = valorTras(lineas, ET_PAGADOR, (s) => /\p{L}{3,}/u.test(s) && !/\d{4,}/.test(s))
+  return v ? v.replace(/\s+/g, ' ').trim() : null
+}
+
+// Formatos reconocibles aunque el logo del banco no se lea
+const FORMATOS = [['BNB', /se debito de su caja de ahorro|la suma de bs/]]
+
+/** Banco desde el que se pagó: ignora las líneas del banco destino. */
+function leerBanco(texto) {
+  const t = normalizarLineas(texto)
+    .split('\n')
+    .filter((l) => !/destino|destinatario|beneficiario/.test(l))
+    .join('\n')
+  return BANCOS.find(([, re]) => re.test(t))?.[0] ?? FORMATOS.find(([, re]) => re.test(t))?.[0] ?? null
+}
+
+/**
+ * @param {string} texto  texto del comprobante
+ * @param {{cuentas: Array}} opciones  cuentas de la base (nombre, terminacion)
+ * @returns {{ monto, cuenta, cuenta_leida, fecha, operacion, pagador, banco_origen, faltan: string[] }}
+ */
+export function leerComprobante(texto, { cuentas = [] } = {}) {
+  const lineas = lineasDe(texto)
+  const plano = lineas.join('\n')
+  const { cuenta, leida } = leerCuenta(lineas, plano, cuentas)
+  const r = {
+    monto: leerMontoDe(lineas, plano),
+    cuenta,
+    cuenta_leida: leida,
+    fecha: leerFecha(plano),
+    operacion: leerOperacion(lineas),
+    pagador: leerPagador(lineas),
+    banco_origen: leerBanco(plano),
+  }
+  r.faltan = ['monto', 'cuenta', 'fecha', 'operacion'].filter((k) => r[k] == null)
+  return r
+}

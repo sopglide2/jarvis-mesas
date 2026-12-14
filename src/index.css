@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+/* ================================================================
+   Tema Jarvis · Mesas Pacha
+   Noche de discoteca: negro profundo, paneles azul tinta, oro viejo.
+   Usa estos tokens en clases: bg-night, text-gold, border-line, etc.
+   ================================================================ */
+@theme {
+  --color-night: #07080b;
+  --color-panel: #12141f;
+  --color-panel-2: #1a1d2e;
+  --color-line: rgb(255 255 255 / 0.08);
+  --color-ink: #eef1f6;
+  --color-mute: #8a91a3;
+  --color-gold: #c9a84c;
+  --color-gold-soft: #e7cf8a;
+  --color-ok: #3ecf8e;
+  --color-warn: #f5a524;
+  --color-bad: #f2555a;
+
+  --font-display: "Sora", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --animate-shine: shine 3.2s linear infinite;
+  @keyframes shine {
+    from { background-position: 200% center; }
+    to { background-position: -200% center; }
+  }
+}
+
+@layer base {
+  html { color-scheme: dark; -webkit-tap-highlight-color: transparent; }
+  body {
+    @apply bg-night text-ink font-sans antialiased;
+    min-height: 100dvh;
+    overflow-x: clip;
+    background-image:
+      radial-gradient(60rem 40rem at 50% -10%, rgb(201 168 76 / 0.10), transparent 60%),
+      radial-gradient(40rem 30rem at 100% 0%, rgb(80 90 160 / 0.10), transparent 60%);
+    background-attachment: fixed;
+  }
+  ::selection { background: rgb(201 168 76 / 0.35); }
+  :focus-visible { outline: 2px solid var(--color-gold); outline-offset: 3px; border-radius: 8px; }
+  .tabular { font-variant-numeric: tabular-nums; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

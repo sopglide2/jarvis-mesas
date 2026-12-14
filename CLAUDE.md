@@ -37,6 +37,15 @@ está bien y suma por cuenta para comparar con el banco.
   (ignorado por git). Plantilla: `.env.example`.
 - Los datos reales (pagos, cuentas, combos, precios) viven en Supabase.
 
+## Base de datos (Supabase)
+
+- Todo cambio de tablas va como migración nueva en `supabase/migrations/`
+  (nunca se edita una migración ya aplicada). Explicación en `supabase/README.md`.
+- Toda tabla nueva lleva RLS con `private.es_miembro()` / `private.es_admin()`
+  y en las políticas se envuelven las funciones en `(select ...)`.
+- En el frontend usa solo `supabase` de `@/lib/supabase` (clave pública).
+  La clave `service_role` y la de la IA nunca van al navegador ni al repo.
+
 ## Reglas de negocio (para cuando se programen las pantallas)
 
 - Mensaje de WhatsApp: línea 1 área + mesa (`pacha 2`; Cholet a veces sin

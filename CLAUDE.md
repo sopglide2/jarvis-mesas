@@ -61,8 +61,12 @@ está bien y suma por cuenta para comparar con el banco.
   como 1200, 1000 o 900 por comisión.
 - Pachamama: el 50% de lo cobrado pasa a MAMA si entró a PACHA SUNSET; si
   entró a otra cuenta, el 50% vuelve a PACHA SUNSET.
-- Jarvis siempre confirma dato por dato antes de guardar y avisa de
-  comprobantes repetidos (mismo número de transacción).
+- Comprobantes: se pega el mensaje, se suben uno o varios comprobantes y
+  "Guardar". Si todo se leyó y cuadra, se guarda solo (sin confirmar dato por
+  dato: el dueño lo pidió así). Solo se detiene si falta un dato, hay un
+  comprobante repetido (mismo n° de transacción), algo no cuadra o entró menos
+  que el combo (pregunta: paga después o comisión).
+- Pocas palabras en la interfaz: el dueño prefiere textos cortos.
 
 ## Comandos
 

@@ -44,6 +44,34 @@ async function imagenDePdf(pdf) {
   return canvas
 }
 
+/**
+ * Prepara la imagen para el lector: la agranda, la pasa a blanco y negro y
+ * oscurece el texto de color claro (por ejemplo las etiquetas verdes del BNB,
+ * que sin esto no se leen). Si el comprobante es oscuro, lo invierte.
+ */
+async function prepararImagen(origen) {
+  const img = origen instanceof HTMLCanvasElement ? origen : await createImageBitmap(origen)
+  const escala = img.width < 1400 ? 2 : 1
+  const canvas = document.createElement('canvas')
+  canvas.width = img.width * escala
+  canvas.height = img.height * escala
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+  const datos = ctx.getImageData(0, 0, canvas.width, canvas.height)
+  const px = datos.data
+  let suma = 0
+  for (let i = 0; i < px.length; i += 4) suma += 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]
+  const oscuro = suma / (px.length / 4) < 110
+  for (let i = 0; i < px.length; i += 4) {
+    let l = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]
+    if (oscuro) l = 255 - l
+    const v = l < 190 ? 0 : 255
+    px[i] = px[i + 1] = px[i + 2] = v
+  }
+  ctx.putImageData(datos, 0, 0)
+  return canvas
+}
+
 let workerOcr = null
 async function ocr(imagen, alAvanzar) {
   const { createWorker } = await import('tesseract.js')
@@ -53,7 +81,7 @@ async function ocr(imagen, alAvanzar) {
     })
   }
   const w = await workerOcr
-  const { data } = await w.recognize(imagen)
+  const { data } = await w.recognize(await prepararImagen(imagen))
   return data.text
 }
 

@@ -1,8 +1,7 @@
 // Consultas y guardado de pagos (comprobantes) en Supabase.
 import { supabase } from '@/lib/supabase'
 
-/** Igual que la columna operacion_norm de la base: sin espacios, guiones ni mayúsculas. */
-export const normalizarOperacion = (op) => String(op ?? '').replace(/[^A-Za-z0-9]/g, '').toLowerCase()
+import { normalizarOperacion } from '@/lib/operacion'
 
 /** ¿Ya existe un pago con ese número de transacción? Devuelve el pago o null. */
 export async function buscarRepetido(operacion) {
@@ -33,18 +32,29 @@ export async function pagosDeMesa(noche, areaId, mesa) {
 const extension = (archivo) =>
   archivo.type === 'application/pdf' ? 'pdf' : archivo.type === 'image/png' ? 'png' : archivo.type === 'image/webp' ? 'webp' : 'jpg'
 
-/** Sube el archivo del comprobante y guarda el pago. Si el guardado falla, borra el archivo. */
-export async function guardarPago(fila, archivo) {
-  let foto_path = null
-  if (archivo) {
-    foto_path = `${fila.noche}/${crypto.randomUUID()}.${extension(archivo)}`
-    const { error } = await supabase.storage.from('comprobantes').upload(foto_path, archivo, { contentType: archivo.type || undefined })
-    if (error) throw new Error(`No se pudo subir el comprobante: ${error.message}`)
+async function subir(noche, archivo) {
+  const ruta = `${noche}/${crypto.randomUUID()}.${extension(archivo)}`
+  const { error } = await supabase.storage.from('comprobantes').upload(ruta, archivo, { contentType: archivo.type || undefined })
+  if (error) throw new Error(`No se pudo subir el comprobante: ${error.message}`)
+  return ruta
+}
+
+/**
+ * Sube los archivos y guarda todos los pagos juntos (o todos o ninguno).
+ * filas[i] corresponde a archivos[i].
+ */
+export async function guardarPagos(filas, archivos) {
+  const rutas = []
+  try {
+    for (let i = 0; i < filas.length; i++) rutas.push(archivos[i] ? await subir(filas[i].noche, archivos[i]) : null)
+  } catch (e) {
+    if (rutas.filter(Boolean).length) await supabase.storage.from('comprobantes').remove(rutas.filter(Boolean))
+    throw e
   }
-  const { data, error } = await supabase.from('pagos').insert({ ...fila, foto_path }).select().single()
+  const { data, error } = await supabase.from('pagos').insert(filas.map((f, i) => ({ ...f, foto_path: rutas[i] }))).select()
   if (error) {
-    if (foto_path) await supabase.storage.from('comprobantes').remove([foto_path])
-    if (error.code === '23505') throw new Error('Ese número de transacción ya está registrado.')
+    if (rutas.filter(Boolean).length) await supabase.storage.from('comprobantes').remove(rutas.filter(Boolean))
+    if (error.code === '23505') throw new Error('Uno de los números de transacción ya está registrado.')
     throw new Error(error.message)
   }
   return data

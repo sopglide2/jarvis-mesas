@@ -1,13 +1,14 @@
-// Reglas para registrar un pago nuevo en una mesa (funciones puras, con pruebas).
+// Reglas para registrar pagos nuevos en una mesa (funciones puras, con pruebas).
 import { resumirMesas } from './calculos.js'
 import { normalizar } from './lectura/texto.js'
+import { normalizarOperacion } from './operacion.js'
 
 const c = (v) => Math.round(Number(v || 0) * 100)
 
 /**
- * Compara el monto nuevo con lo que le falta a la mesa.
+ * Compara lo que entra ahora (uno o varios comprobantes) con lo que le falta a la mesa.
  * @returns {{ precio, yaPagado, falta, caso, clientePrevio, comboPrevio }}
- *   caso: 'sin-precio' | 'completa' | 'exacto' | 'menor' | 'mayor' | 'ya-cerrada'
+ *   caso: 'sin-precio' | 'exacto' | 'menor' | 'mayor' | 'ya-cerrada'
  */
 export function evaluarPago({ monto, combo, pagosPrevios = [], combosPorId = new Map(), cliente = '' }) {
   const previa = pagosPrevios.length ? [...resumirMesas(pagosPrevios, combosPorId).values()][0] : null
@@ -19,8 +20,7 @@ export function evaluarPago({ monto, combo, pagosPrevios = [], combosPorId = new
 
   let caso
   if (previa?.completo) caso = 'ya-cerrada'
-  else if (!precio) caso = 'sin-precio'
-  else if (!monto) caso = 'sin-precio'
+  else if (!precio || !monto) caso = 'sin-precio'
   else if (c(monto) === c(falta)) caso = 'exacto'
   else if (c(monto) < c(falta)) caso = 'menor'
   else caso = 'mayor'
@@ -28,36 +28,47 @@ export function evaluarPago({ monto, combo, pagosPrevios = [], combosPorId = new
   return { precio, yaPagado, falta, caso, clientePrevio, comboPrevio }
 }
 
+/** Suma de los montos de varios comprobantes, sin errores de coma flotante. */
+export const sumarMontos = (recibos) => recibos.reduce((s, r) => s + c(r.monto), 0) / 100
+
+/** Números de transacción repetidos dentro de los mismos comprobantes que se están subiendo. */
+export function repetidosEntreSi(recibos) {
+  const vistos = new Map()
+  const repetidos = new Set()
+  recibos.forEach((r, i) => {
+    const k = normalizarOperacion(r.operacion)
+    if (!k) return
+    if (vistos.has(k)) { repetidos.add(i); repetidos.add(vistos.get(k)) } else vistos.set(k, i)
+  })
+  return repetidos
+}
+
 /**
- * Arma la fila para la tabla pagos.
+ * Arma una fila de la tabla pagos por cada comprobante.
  * tipoMenor: 'parcial' (paga en partes) | 'comision' (el relacionador se quedó la diferencia)
+ * Si es comisión, la comisión va en la última fila.
  */
-export function armarFila({ noche, datos, evaluacion, tipoMenor, mensaje }) {
-  const { monto } = datos
-  let cierre = 'parcial'
-  let comision = 0
-  if (evaluacion.caso === 'exacto' || evaluacion.caso === 'mayor') cierre = 'completo'
-  if (evaluacion.caso === 'menor' && tipoMenor === 'comision') {
-    cierre = 'completo'
-    comision = (c(evaluacion.falta) - c(monto)) / 100
-  }
-  const combo = datos.combo ?? null
-  return {
+export function armarFilas({ noche, mesa, recibos, evaluacion, tipoMenor, mensaje }) {
+  const total = sumarMontos(recibos)
+  const cierra = evaluacion.caso === 'exacto' || evaluacion.caso === 'mayor' || (evaluacion.caso === 'menor' && tipoMenor === 'comision')
+  const comision = evaluacion.caso === 'menor' && tipoMenor === 'comision' ? (c(evaluacion.falta) - c(total)) / 100 : 0
+  const combo = mesa.combo ?? null
+  return recibos.map((r, i) => ({
     noche,
-    area_id: datos.area.id,
-    mesa: Number(datos.mesa),
-    cliente: datos.cliente?.trim() || null,
+    area_id: mesa.area.id,
+    mesa: Number(mesa.mesa),
+    cliente: mesa.cliente?.trim() || null,
     combo_id: combo?.id ?? null,
     precio_combo: combo ? Number(combo.precio) : null,
-    monto: Number(monto),
-    cierre,
-    comision,
-    cuenta_id: datos.cuenta?.id ?? null,
-    cuenta_leida: datos.cuenta_leida || null,
-    fecha_comprobante: datos.fecha || null,
-    pagador: datos.pagador?.trim() || null,
-    banco_origen: datos.banco_origen?.trim() || null,
-    operacion: datos.operacion?.trim() || null,
+    monto: Number(r.monto),
+    cierre: cierra ? 'completo' : 'parcial',
+    comision: i === recibos.length - 1 ? comision : 0,
+    cuenta_id: r.cuenta?.id ?? null,
+    cuenta_leida: r.cuenta_leida || null,
+    fecha_comprobante: r.fecha || null,
+    pagador: r.pagador?.trim() || null,
+    banco_origen: r.banco_origen?.trim() || null,
+    operacion: r.operacion?.trim() || null,
     mensaje: mensaje?.trim() || null,
-  }
+  }))
 }

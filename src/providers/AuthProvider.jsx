@@ -10,10 +10,14 @@ export default function AuthProvider({ children }) {
   const [session, setSession] = useState(undefined)
   const [miembro, setMiembro] = useState(undefined)
   const [revision, setRevision] = useState(0)
+  const [recuperando, setRecuperando] = useState(false)
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session ?? null))
-    const { data } = supabase.auth.onAuthStateChange((_evento, s) => setSession(s ?? null))
+    const { data } = supabase.auth.onAuthStateChange((evento, s) => {
+      setSession(s ?? null)
+      if (evento === 'PASSWORD_RECOVERY') setRecuperando(true)
+    })
     return () => data.subscription.unsubscribe()
   }, [])
 
@@ -38,6 +42,8 @@ export default function AuthProvider({ children }) {
     esAdmin: miembro?.rol === 'admin',
     salir: () => supabase.auth.signOut(),
     revisarDeNuevo: () => setRevision((r) => r + 1),
+    recuperando, // llegó desde el enlace de "Olvidé mi contraseña"
+    terminarRecuperacion: () => setRecuperando(false),
   }
   return <AuthContext.Provider value={valor}>{children}</AuthContext.Provider>
 }

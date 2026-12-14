@@ -67,7 +67,8 @@ está bien y suma por cuenta para comparar con el banco.
   comprobante repetido (mismo n° de transacción), algo no cuadra o entró menos
   que el combo (pregunta: paga después o comisión).
 - Cargar mesas: una página con todas las mesas; en cada una se pega texto y
-  comprobantes (pegar, botón "Pegar" o arrastrar). "Calcular todo" lee y revisa
+  comprobantes en una sola caja (pegar o arrastrar; sin botón de subir). Al pegar, cada mesa
+  muestra al instante cuánto entró y qué combo es. "Calcular todo" revisa
   todo junto; "Guardar todo" guarda las que cuadran. La mesa sale de la fila,
   del mensaje solo cliente y combo (si falta, se deduce del monto).
 - Pocas palabras en la interfaz: el dueño prefiere textos cortos.

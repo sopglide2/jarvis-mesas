@@ -11,7 +11,12 @@ import { armarFilas, sumarMontos } from '@/lib/registro'
 import { claveMesa, datosMesa, repetidosEnLote, revisarMesa } from '@/lib/lote'
 
 // Todas las mesas en una página: se pega texto y comprobantes en cada una,
-// se baja hasta terminar y "Calcular todo" lee, revisa y guarda todo junto.
+// cada mesa muestra al instante combo y cuánto entró; "Calcular todo" revisa y guarda todo junto.
+
+
+// Lo leído de cada comprobante (por archivo). Vive fuera del componente para no
+// perderse al cerrar la pantalla.
+const leidos = new WeakMap()
 
 const esArchivo = (f) => f && (f.type?.startsWith('image/') || f.type === 'application/pdf')
 
@@ -22,21 +27,13 @@ function deTransferencia(dt) {
   return { archivos, texto: dt?.getData?.('text/plain') ?? '' }
 }
 
-/** Botón "Pegar": lee todo lo copiado (texto y una o varias imágenes). */
-async function leerPortapapeles() {
-  const items = await navigator.clipboard.read()
-  const archivos = []
-  let texto = ''
-  for (const it of items) {
-    const img = it.types.find((t) => t.startsWith('image/'))
-    if (img) {
-      const blob = await it.getType(img)
-      archivos.push(new File([blob], `comprobante-${Date.now()}-${archivos.length}.${img.split('/')[1] || 'png'}`, { type: img }))
-    } else if (it.types.includes('text/plain')) {
-      texto += `${texto ? '\n' : ''}${await (await it.getType('text/plain')).text()}`
-    }
+async function leerArchivo(archivo, cuentas) {
+  const { texto } = await extraerTexto(archivo)
+  const c = leerComprobante(texto, { cuentas })
+  return {
+    monto: c?.monto ?? '', cuenta: c?.cuenta ?? null, cuenta_leida: c?.cuenta_leida ?? null,
+    fecha: c?.fecha ?? null, operacion: c?.operacion ?? '', pagador: c?.pagador ?? '', banco_origen: c?.banco_origen ?? '',
   }
-  return { archivos, texto }
 }
 
 function Miniatura({ archivo, onQuitar }) {
@@ -60,23 +57,31 @@ function Miniatura({ archivo, onQuitar }) {
   )
 }
 
-/** Una mesa de la lista con su caja para pegar. */
-function FilaMesa({ area, m, valor, alCambiar }) {
-  const caja = useRef(null)
+/** Resumen de una mesa apenas se pega: combo, cuánto entró y si cuadra. */
+function resumir({ mesa, rev, leyendo, sinFoto }) {
+  if (leyendo) return { tono: 'mute', texto: 'Leyendo…' }
+  const combo = mesa.combo?.nombre ?? 'Sin combo'
+  const entro = bs(rev.total)
+  if (sinFoto) return { tono: 'warn', texto: 'Falta la foto' }
+  if (rev.bloqueos.length) return { tono: 'bad', combo, entro, texto: 'Repetido' }
+  if (rev.faltan.some((f) => f.endsWith('.monto'))) return { tono: 'warn', combo, entro, texto: 'No leí el monto' }
+  if (rev.faltan.some((f) => f.endsWith('.cuenta'))) return { tono: 'warn', combo, entro, texto: 'No leí la cuenta' }
+  const { caso, falta } = rev.evaluacion
+  if (caso === 'menor') return { tono: 'warn', combo, entro, texto: `Faltan ${bs(falta - rev.total)}` }
+  if (caso === 'mayor') return { tono: 'warn', combo, entro, texto: `Sobran ${bs(rev.total - falta)}` }
+  if (caso === 'ya-cerrada') return { tono: 'warn', combo, entro, texto: 'Ya estaba pagada' }
+  if (rev.avisos.length) return { tono: 'warn', combo, entro, texto: rev.avisos[0] }
+  return { tono: 'ok', combo, entro, texto: caso === 'exacto' ? 'Cuadra' : '' }
+}
+
+/** Una mesa de la lista: una sola caja donde se pega texto y foto. */
+function FilaMesa({ area, m, valor, alCambiar, resumen }) {
   const lleno = !!(valor?.texto?.trim() || valor?.archivos?.length)
   const agregar = ({ archivos = [], texto = '' }) =>
     alCambiar((v = { texto: '', archivos: [] }) => ({
       texto: texto ? `${v.texto}${v.texto && !v.texto.endsWith('\n') ? '\n' : ''}${texto}` : v.texto,
       archivos: [...v.archivos, ...archivos],
     }))
-
-  async function pegar() {
-    try {
-      const r = await leerPortapapeles()
-      if (r.archivos.length || r.texto) return agregar(r)
-    } catch { /* sin permiso o no soportado: se pega a mano */ }
-    caja.current?.focus()
-  }
 
   if (m.estado === 'vendido') {
     return (
@@ -88,25 +93,24 @@ function FilaMesa({ area, m, valor, alCambiar }) {
     )
   }
 
+  const tono = { ok: 'text-ok', warn: 'text-warn', bad: 'text-bad', mute: 'text-mute' }
   return (
     <li
-      className={cn('flex gap-3 rounded-2xl border bg-panel/70 p-2.5 transition-colors sm:p-3', lleno ? 'border-gold/45' : 'border-line')}
+      className={cn('flex gap-3 rounded-2xl border bg-panel/70 p-2.5 transition-colors sm:p-3',
+        !lleno ? 'border-line' : resumen?.tono === 'ok' ? 'border-ok/40' : resumen?.tono === 'bad' ? 'border-bad/40' : 'border-gold/45')}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => { e.preventDefault(); agregar(deTransferencia(e.dataTransfer)) }}
     >
       <div className="flex w-11 shrink-0 flex-col justify-center sm:w-16">
         <span className="tabular font-display text-xl font-bold leading-none sm:text-2xl">{m.numero}</span>
-        <span className={cn('mt-1 text-[11px]', m.estado === 'parcial' ? 'text-warn' : lleno ? 'text-gold' : 'text-mute')}>
-          {m.estado === 'parcial' ? `Falta ${bs(m.falta)}` : lleno ? 'Pegado' : 'Libre'}
-        </span>
+        {m.estado === 'parcial' && <span className="tabular mt-1 text-[11px] text-warn">Falta {bs(m.falta)}</span>}
       </div>
       <div className={cn('min-w-0 flex-1 rounded-xl border p-2', lleno ? 'border-line bg-night/50' : 'border-dashed border-white/15')}>
         <textarea
-          ref={caja}
           value={valor?.texto ?? ''}
-          rows={lleno ? 2 : 1}
+          rows={lleno ? Math.min(3, Math.max(1, (valor?.texto ?? '').split('\n').length)) : 1}
           aria-label={`${area.nombre} ${m.numero}`}
-          placeholder="Pega aquí"
+          placeholder="Pega aquí texto y foto"
           onChange={(e) => { const texto = e.target.value; alCambiar((v = { archivos: [] }) => ({ ...v, texto })) }}
           onPaste={(e) => {
             const r = deTransferencia(e.clipboardData)
@@ -116,21 +120,25 @@ function FilaMesa({ area, m, valor, alCambiar }) {
           }}
           className="block w-full resize-none bg-transparent px-1 text-[16px] leading-snug outline-none placeholder:text-mute/60"
         />
-        <div className="mt-1.5 flex flex-wrap items-center gap-2">
-          {valor?.archivos?.map((a, i) => (
-            <Miniatura key={`${a.name}-${a.size}-${i}`} archivo={a}
-              onQuitar={() => alCambiar((v) => ({ ...v, archivos: v.archivos.filter((_, j) => j !== i) }))} />
-          ))}
-          <button type="button" onClick={pegar} className="min-h-11 rounded-lg px-2.5 text-sm font-semibold text-gold hover:bg-gold/10">Pegar</button>
-          <label className="grid min-h-11 cursor-pointer place-items-center rounded-lg px-2.5 text-sm text-mute hover:bg-white/5" aria-label="Subir comprobante">
-            <input type="file" multiple accept="application/pdf,image/*" className="sr-only"
-              onChange={(e) => { const archivos = [...(e.target.files ?? [])]; e.target.value = ''; agregar({ archivos }) }} />
-            +
-          </label>
-          {lleno && (
-            <button type="button" onClick={() => alCambiar(() => null)} className="ml-auto min-h-11 px-2 text-sm text-mute hover:text-bad">Borrar</button>
-          )}
-        </div>
+        {lleno && (
+          <>
+            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+              {valor?.archivos?.map((a, i) => (
+                <Miniatura key={`${a.name}-${a.size}-${i}`} archivo={a}
+                  onQuitar={() => alCambiar((v) => ({ ...v, archivos: v.archivos.filter((_, j) => j !== i) }))} />
+              ))}
+              <button type="button" aria-label="Borrar" onClick={() => alCambiar(() => null)}
+                className="ml-auto grid h-11 w-11 shrink-0 place-items-center rounded-lg text-mute hover:text-bad">✕</button>
+            </div>
+            {resumen && (
+              <div className="mt-2 flex flex-wrap items-baseline gap-x-2 border-t border-line px-1 pt-2 text-sm">
+                {resumen.combo && <span className="tabular font-display text-base font-semibold">{resumen.entro}</span>}
+                {resumen.combo && <span className="text-mute">{resumen.combo}</span>}
+                {resumen.texto && <span className={cn('ml-auto', tono[resumen.tono])}>{resumen.tono === 'ok' ? `✓ ${resumen.texto}` : resumen.texto}</span>}
+              </div>
+            )}
+          </>
+        )}
       </div>
     </li>
   )
@@ -143,6 +151,8 @@ export default function CargarMesas({ noche, areas, combos, cuentas, combosPorId
   const [resultados, setResultados] = useState([])
   const [guardado, setGuardado] = useState(null) // { mesas, monto }
   const [error, setError] = useState(null)
+  const [, setVersion] = useState(0) // se sube cuando termina de leer un comprobante
+  const ocupadoLeyendo = useRef(false)
 
   useGSAP(() => {
     raiz.current?.scrollTo?.({ top: 0 })
@@ -156,6 +166,17 @@ export default function CargarMesas({ noche, areas, combos, cuentas, combosPorId
     return () => window.removeEventListener('keydown', f)
   }, [fase, alCerrar])
 
+  // Apenas se pega una foto, se lee (de a una, en orden).
+  const pendientes = Object.values(lote).flatMap((v) => v?.archivos ?? []).filter((a) => !leidos.has(a))
+  useEffect(() => {
+    if (ocupadoLeyendo.current || !pendientes.length || fase !== 'pegar') return
+    const archivo = pendientes[0]
+    ocupadoLeyendo.current = true
+    leerArchivo(archivo, cuentas)
+      .catch(() => ({ monto: '', cuenta: null, operacion: '' }))
+      .then((r) => { leidos.set(archivo, r); ocupadoLeyendo.current = false; setVersion((n) => n + 1) })
+  })
+
   const llenas = Object.entries(lote).filter(([, v]) => v && (v.texto?.trim() || v.archivos?.length))
   const cambiar = (clave) => (fn) => setLote((l) => {
     const nuevo = fn(l[clave])
@@ -168,37 +189,43 @@ export default function CargarMesas({ noche, areas, combos, cuentas, combosPorId
   const previosDe = (areaId, numero) => pagos.filter((p) => p.area_id === areaId && p.mesa === numero)
   const areaPorId = useMemo(() => new Map(areas.map((a) => [a.id, a])), [areas])
 
+  /** Mesa armada con lo pegado y lo ya leído (recibos null si falta leer alguno). */
+  function armarMesa(clave, v) {
+    const [areaId, numero] = clave.split('|').map(Number)
+    const area = areaPorId.get(areaId)
+    if (!area) return null
+    const archivos = v.archivos ?? []
+    const recibos = archivos.every((a) => leidos.has(a)) ? archivos.map((a) => ({ ...leidos.get(a), archivo: a })) : null
+    const previos = previosDe(areaId, numero)
+    const comboPrevio = previos.find((p) => p.combo_id != null)?.combo_id
+    const { mesa, otra } = datosMesa({
+      area, numero, texto: v.texto, combos, areas, monto: recibos ? sumarMontos(recibos) : 0,
+      comboPrevio: comboPrevio != null ? combosPorId.get(comboPrevio) ?? null : null,
+    })
+    return { clave, mesa, otra, recibos, previos, mensaje: v.texto }
+  }
+
+  // Resumen de cada mesa pegada, al instante
+  const armadas = llenas.map(([k, v]) => armarMesa(k, v)).filter(Boolean)
+  const repLote = repetidosEnLote(armadas.filter((a) => a.recibos).map((a) => ({ clave: a.clave, recibos: a.recibos })))
+  const resumenes = Object.fromEntries(armadas.map((a) => {
+    if (!a.recibos) return [a.clave, resumir({ leyendo: true })]
+    const rev = revisarMesa({ clave: a.clave, mesa: a.mesa, recibos: a.recibos, pagosPrevios: a.previos, combosPorId, repetidos: repLote, otra: a.otra })
+    return [a.clave, resumir({ mesa: a.mesa, rev, sinFoto: !a.recibos.length })]
+  }))
+
   async function calcular() {
     setError(null)
     setGuardado(null)
     setFase('leyendo')
     try {
-      const total = llenas.reduce((s, [, v]) => s + (v.archivos?.length ?? 0), 0)
-      let n = 0
-      const res = []
-      for (const [clave, v] of llenas) {
-        const [areaId, numero] = clave.split('|').map(Number)
-        const area = areaPorId.get(areaId)
-        if (!area) continue
-        const recibos = []
-        for (const archivo of v.archivos ?? []) {
-          n += 1
-          setAvance(`Leyendo ${n}/${total}`)
-          const { texto } = await extraerTexto(archivo)
-          const c = leerComprobante(texto, { cuentas })
-          recibos.push({
-            archivo, monto: c?.monto ?? '', cuenta: c?.cuenta ?? null, cuenta_leida: c?.cuenta_leida ?? null,
-            fecha: c?.fecha ?? null, operacion: c?.operacion ?? '', pagador: c?.pagador ?? '', banco_origen: c?.banco_origen ?? '',
-          })
-        }
-        const previos = previosDe(areaId, numero)
-        const comboPrevio = previos.find((p) => p.combo_id != null)?.combo_id
-        const { mesa, otra } = datosMesa({
-          area, numero, texto: v.texto, combos, areas, monto: sumarMontos(recibos),
-          comboPrevio: comboPrevio != null ? combosPorId.get(comboPrevio) ?? null : null,
-        })
-        res.push({ clave, mesa, otra, recibos, previos, mensaje: v.texto, enBase: {}, tipoMenor: null, acepta: false })
+      const faltan = llenas.flatMap(([, v]) => v.archivos ?? []).filter((a) => !leidos.has(a))
+      for (let i = 0; i < faltan.length; i++) {
+        setAvance(`Leyendo ${i + 1}/${faltan.length}`)
+        leidos.set(faltan[i], await leerArchivo(faltan[i], cuentas))
       }
+      const res = llenas.map(([k, v]) => armarMesa(k, v)).filter(Boolean)
+        .map((a) => ({ ...a, enBase: {}, tipoMenor: null, acepta: false }))
       setAvance('Revisando…')
       await Promise.all(res.map(async (r) => {
         await Promise.all(r.recibos.map(async (rc, i) => {
@@ -282,7 +309,7 @@ export default function CargarMesas({ noche, areas, combos, cuentas, combosPorId
                 <ul className="space-y-2">
                   {mesas.map((m) => {
                     const k = claveMesa(area.id, m.numero)
-                    return <FilaMesa key={k} area={area} m={m} valor={lote[k]} alCambiar={cambiar(k)} />
+                    return <FilaMesa key={k} area={area} m={m} valor={lote[k]} alCambiar={cambiar(k)} resumen={resumenes[k]} />
                   })}
                 </ul>
               </section>

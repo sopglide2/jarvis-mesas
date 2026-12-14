@@ -2,6 +2,7 @@ import { useAuth } from '@/providers/AuthProvider.jsx'
 import Acceso from '@/screens/Acceso.jsx'
 import SinAcceso from '@/screens/SinAcceso.jsx'
 import Inicio from '@/screens/Inicio.jsx'
+import NuevaClave from '@/screens/NuevaClave.jsx'
 
 function Cargando() {
   return (
@@ -12,9 +13,10 @@ function Cargando() {
 }
 
 export default function App() {
-  const { session, miembro } = useAuth()
+  const { session, miembro, recuperando } = useAuth()
   if (session === undefined) return <Cargando />
   if (!session) return <Acceso />
+  if (recuperando) return <NuevaClave />
   if (miembro === undefined) return <Cargando />
   if (!miembro) return <SinAcceso />
   return <Inicio />

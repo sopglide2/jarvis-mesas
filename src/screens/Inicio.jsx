@@ -1,16 +1,13 @@
-import { asset } from '@/lib/asset'
 import { useMemo, useState } from 'react'
 import Header from '@/components/layout/Header.jsx'
 import NuevoComprobante from '@/screens/NuevoComprobante.jsx'
 import { CountUp, Reveal, ShinyText, SplitText, SpotlightCard } from '@/components/ui'
 import useDatosNoche from '@/hooks/useDatosNoche'
-import { totalesNoche } from '@/lib/calculos'
+import { reporteNoche, totalesNoche } from '@/lib/calculos'
+import MapaMesas from '@/components/reporte/MapaMesas.jsx'
+import Reporte from '@/components/reporte/Reporte.jsx'
 import { nocheLegible, proximoSabado, isoLocal } from '@/lib/noche'
 import { cn } from '@/lib/cn'
-
-// Imágenes de mesa por área (las que no tienen foto propia usan la de Cholet)
-const IMG = { Pacha: 'pacha', Lounge: 'lounge', Parrales: 'parrales' }
-const imgDe = (nombre) => asset(`img/${IMG[nombre] ?? 'cholet'}.webp`)
 
 const moverSemana = (iso, dias) => {
   const [y, m, d] = iso.split('-').map(Number)
@@ -24,11 +21,7 @@ export default function Inicio() {
   const t = useMemo(() => totalesNoche(pagos, combosPorId), [pagos, combosPorId])
   const totalMesas = areas.reduce((s, a) => s + a.mesas, 0)
 
-  const vendidasPorArea = useMemo(() => {
-    const r = new Map()
-    for (const m of t.mesas.values()) r.set(m.area_id, (r.get(m.area_id) ?? 0) + 1)
-    return r
-  }, [t])
+  const r = useMemo(() => reporteNoche(pagos, { areas, cuentas, combosPorId }), [pagos, areas, cuentas, combosPorId])
 
   const stats = [
     { label: 'Total de la noche', value: t.total, prefix: 'Bs. ' },
@@ -87,26 +80,22 @@ export default function Inicio() {
         </Reveal>
 
         <section className="mt-14">
-          <h2 className="font-display text-2xl font-semibold tracking-tight">Áreas</h2>
-          <Reveal className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            {areas.map((a) => {
-              const vendidas = vendidasPorArea.get(a.id) ?? 0
-              return (
-                <SpotlightCard key={a.id} className="p-0">
-                  <img src={imgDe(a.nombre)} alt="" className="aspect-[4/3] w-full object-cover opacity-80 transition-transform duration-700 ease-out-expo group-hover:scale-105" />
-                  <div className="p-4">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="font-display font-semibold">{a.nombre}</span>
-                      <span className="tabular text-sm text-mute">{vendidas}/{a.mesas}</span>
-                    </div>
-                    <div className="mt-3 h-1 overflow-hidden rounded-full bg-white/5">
-                      <div className="h-full rounded-full bg-gold transition-[width] duration-700 ease-out-expo" style={{ width: `${(vendidas / a.mesas) * 100}%` }} />
-                    </div>
-                  </div>
-                </SpotlightCard>
-              )
-            })}
-          </Reveal>
+          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+            <h2 className="font-display text-2xl font-semibold tracking-tight">Mesas</h2>
+            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-mute">
+              <li className="inline-flex items-center gap-2"><span className="h-3 w-3 rounded-[4px] bg-gold" />Vendida</li>
+              <li className="inline-flex items-center gap-2"><span className="h-3 w-3 rounded-[4px] border border-gold/60 bg-gold/25" />Falta pagar</li>
+              <li className="inline-flex items-center gap-2"><span className="h-3 w-3 rounded-[4px] border border-line" />Libre</li>
+            </ul>
+          </div>
+          <p className="mt-1 text-sm text-mute">Toca una mesa para ver quién la compró y cuánto pagó.</p>
+          <div className="mt-5"><MapaMesas mapa={r.mapa} /></div>
+        </section>
+
+        <section className="mt-14">
+          <h2 className="font-display text-2xl font-semibold tracking-tight">Cuadre de la noche</h2>
+          <p className="mt-1 text-sm text-mute">Cuánto entró a cada cuenta, qué se manda a MAMA y cuánto queda.</p>
+          <div className="mt-5"><Reporte r={r} noche={noche} porCobrar={t.porCobrar} /></div>
         </section>
       </main>
     </>

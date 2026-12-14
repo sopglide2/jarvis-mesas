@@ -93,6 +93,8 @@ src/
                             PDF con pdf.js, fotos con Tesseract (OCR), reglas de texto
   lib/registro.js           cuánto falta en la mesa (suma de varios comprobantes), parcial o comisión, filas a guardar
   lib/pagos.js              repetidos, pagos de la mesa, subir archivo y guardar
+  components/reporte/       mapa de mesas y reporte del cuadre (descargar como imagen con modern-screenshot)
+  lib/formato.js            montos como Bs. 1.300
   screens/                  Acceso, SinAcceso, Inicio, NuevoComprobante
 public/img/                 imágenes de mesas y logo
 ```

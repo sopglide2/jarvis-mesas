@@ -1,3 +1,4 @@
+import { asset } from '@/lib/asset'
 import { useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { Button, SplitText, SpotlightCard } from '@/components/ui'
@@ -35,7 +36,7 @@ export default function Acceso() {
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-5 py-12">
-      <img src="/img/logo.webp" alt="Pacha" className="mb-8 h-12 w-12 object-contain" />
+      <img src={asset('img/logo.webp')} alt="Pacha" className="mb-8 h-12 w-12 object-contain" />
       <SplitText as="h1" text={modo === 'entrar' ? 'Entrar a Jarvis' : 'Crear cuenta'} className="font-display text-4xl font-bold tracking-[-0.03em]" />
       <p className="mt-3 text-mute">Solo el equipo de mesas. Al crear tu cuenta, el admin tiene que aprobarte.</p>
 

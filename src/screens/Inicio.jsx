@@ -1,3 +1,4 @@
+import { asset } from '@/lib/asset'
 import { useMemo, useState } from 'react'
 import Header from '@/components/layout/Header.jsx'
 import { CountUp, Reveal, ShinyText, SplitText, SpotlightCard } from '@/components/ui'
@@ -8,7 +9,7 @@ import { cn } from '@/lib/cn'
 
 // Imágenes de mesa por área (las que no tienen foto propia usan la de Cholet)
 const IMG = { Pacha: 'pacha', Lounge: 'lounge', Parrales: 'parrales' }
-const imgDe = (nombre) => `/img/${IMG[nombre] ?? 'cholet'}.webp`
+const imgDe = (nombre) => asset(`img/${IMG[nombre] ?? 'cholet'}.webp`)
 
 const moverSemana = (iso, dias) => {
   const [y, m, d] = iso.split('-').map(Number)

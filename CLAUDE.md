@@ -33,8 +33,9 @@ está bien y suma por cuenta para comparar con el banco.
 ## Seguridad (el repositorio es público)
 
 - Nunca subas claves, tokens, números de cuenta completos ni datos de clientes.
-- Las claves van en variables de entorno de Netlify; en local en `.env`
-  (ignorado por git). Plantilla: `.env.example`.
+- La página solo lleva la clave pública de Supabase. Las claves secretas (IA,
+  service_role) van como secretos de Supabase (Edge Functions), nunca en la
+  página ni en el repo. En local, `.env` (ignorado por git). Plantilla: `.env.example`.
 - Los datos reales (pagos, cuentas, combos, precios) viven en Supabase.
 
 ## Base de datos (Supabase)
@@ -67,7 +68,10 @@ está bien y suma por cuenta para comparar con el banco.
 
 - `npm install` — instalar dependencias
 - `npm run dev` — servidor local
-- `npm run build` — compilar a `dist/` (lo que publica Netlify)
+- `npm run build` — compilar a `dist/` (lo que publica GitHub Pages)
+- Publicación: al unir a `main`, `.github/workflows/publicar.yml` prueba,
+  compila y publica en https://sopglide2.github.io/jarvis-mesas/ (la app usa
+  `base: '/jarvis-mesas/'`; rutas a `public/` siempre con `asset()`).
 - `npm test` — pruebas de los cálculos del cuadre (`tests/`). Todo cambio en
   `src/lib/calculos.js` debe mantenerlas en verde y agregar casos nuevos.
 

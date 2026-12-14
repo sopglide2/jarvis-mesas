@@ -1,3 +1,4 @@
+import { asset } from '@/lib/asset'
 import { Button, Magnet } from '@/components/ui'
 import { useAuth } from '@/providers/AuthProvider.jsx'
 
@@ -7,7 +8,7 @@ export default function Header() {
     <header className="sticky top-0 z-40 border-b border-line bg-night/70 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
         <a href="/" className="flex min-w-0 items-center gap-3">
-          <img src="/img/logo.webp" alt="Pacha" className="h-9 w-9 shrink-0 rounded-lg object-contain" />
+          <img src={asset('img/logo.webp')} alt="Pacha" className="h-9 w-9 shrink-0 rounded-lg object-contain" />
           <span className="whitespace-nowrap font-display text-lg font-semibold tracking-tight">
             Jarvis <span className="hidden text-mute sm:inline">· Mesas</span>
           </span>

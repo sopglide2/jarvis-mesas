@@ -66,6 +66,10 @@ está bien y suma por cuenta para comparar con el banco.
   dato: el dueño lo pidió así). Solo se detiene si falta un dato, hay un
   comprobante repetido (mismo n° de transacción), algo no cuadra o entró menos
   que el combo (pregunta: paga después o comisión).
+- Cargar mesas: una página con todas las mesas; en cada una se pega texto y
+  comprobantes (pegar, botón "Pegar" o arrastrar). "Calcular todo" lee y revisa
+  todo junto; "Guardar todo" guarda las que cuadran. La mesa sale de la fila,
+  del mensaje solo cliente y combo (si falta, se deduce del monto).
 - Pocas palabras en la interfaz: el dueño prefiere textos cortos.
 
 ## Comandos
@@ -96,9 +100,10 @@ src/
   lib/lectura/              leer el mensaje de WhatsApp y el comprobante (gratis, sin IA):
                             PDF con pdf.js, fotos con Tesseract (OCR), reglas de texto
   lib/registro.js           cuánto falta en la mesa (suma de varios comprobantes), parcial o comisión, filas a guardar
+  lib/lote.js               cargar varias mesas de una vez: datos de cada mesa, repetidos en el lote, qué falta
   lib/pagos.js              repetidos, pagos de la mesa, subir archivo y guardar
   components/reporte/       mapa de mesas y reporte del cuadre (descargar como imagen con modern-screenshot)
   lib/formato.js            montos como Bs. 1.300
-  screens/                  Acceso, SinAcceso, Inicio, NuevoComprobante
+  screens/                  Acceso, SinAcceso, Inicio, CargarMesas
 public/img/                 imágenes de mesas y logo
 ```

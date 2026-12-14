@@ -208,3 +208,28 @@ Número de transacción
   assert.equal(r.pagador, 'Juan Carlos Prueba Uno')
   assert.equal(r.banco_origen, 'BCP')
 })
+
+test('captura BNB con valores partidos en dos líneas (texto ya preparado en blanco y negro)', () => {
+  const texto = `Comprobante Electrónico
+Transferencia interbancaria
+Referencia: PACHA BOLIVIAN
+-. SUNSETS
+Fecha de la transacción: 20/11/2026
+Hora de la transacción: 11:22:47
+Nombre del originante: LUIS PRUEBA DOS
+Se debitó de su caja 150****222
+de ahorro:
+. ._... PACHA BOLIVIAN
+Nombre del destinatario: SUNSETS
+Banco destino: BANCO DE CREDITO
+Se acreditó a la cuenta: 201X*****x**307
+La suma de Bs.: 100
+Bancarización: 1P40000002`
+  const r = leerComprobante(texto, { cuentas })
+  assert.equal(r.monto, 100)
+  assert.equal(r.cuenta.nombre, 'PACHA SUNSET')
+  assert.equal(r.fecha, '2026-11-20T11:22:00-04:00')
+  assert.equal(r.operacion, '1P40000002')
+  assert.equal(r.pagador, 'LUIS PRUEBA DOS')
+  assert.equal(r.banco_origen, 'BNB')
+})

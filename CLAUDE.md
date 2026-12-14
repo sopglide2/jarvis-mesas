@@ -91,7 +91,7 @@ src/
   hooks/useDatosNoche.js    áreas, combos, cuentas y pagos en vivo
   lib/lectura/              leer el mensaje de WhatsApp y el comprobante (gratis, sin IA):
                             PDF con pdf.js, fotos con Tesseract (OCR), reglas de texto
-  lib/registro.js           cuánto falta en la mesa, parcial o comisión, fila a guardar
+  lib/registro.js           cuánto falta en la mesa (suma de varios comprobantes), parcial o comisión, filas a guardar
   lib/pagos.js              repetidos, pagos de la mesa, subir archivo y guardar
   screens/                  Acceso, SinAcceso, Inicio, NuevoComprobante
 public/img/                 imágenes de mesas y logo

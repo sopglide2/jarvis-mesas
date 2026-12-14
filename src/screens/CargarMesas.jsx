@@ -58,20 +58,26 @@ function Miniatura({ archivo, onQuitar }) {
 }
 
 /** Resumen de una mesa apenas se pega: combo, cuánto entró y si cuadra. */
-function resumir({ mesa, rev, leyendo, sinFoto }) {
+function resumir({ mesa, rev, recibos = [], tipoMenor, leyendo, sinFoto }) {
   if (leyendo) return { tono: 'mute', texto: 'Leyendo…' }
   const combo = mesa.combo?.nombre ?? 'Sin combo'
   const entro = bs(rev.total)
+  const cuenta = [...new Set(recibos.map((r) => r.cuenta?.nombre).filter(Boolean))].join(' + ')
   if (sinFoto) return { tono: 'warn', texto: 'Falta la foto' }
-  if (rev.bloqueos.length) return { tono: 'bad', combo, entro, texto: 'Repetido' }
-  if (rev.faltan.some((f) => f.endsWith('.monto'))) return { tono: 'warn', combo, entro, texto: 'No leí el monto' }
-  if (rev.faltan.some((f) => f.endsWith('.cuenta'))) return { tono: 'warn', combo, entro, texto: 'No leí la cuenta' }
+  if (rev.bloqueos.length) return { tono: 'bad', combo, entro, cuenta, texto: 'Repetido' }
+  if (rev.faltan.some((f) => f.endsWith('.monto'))) return { tono: 'warn', combo, entro, cuenta, texto: 'No leí el monto' }
+  if (rev.faltan.some((f) => f.endsWith('.cuenta'))) return { tono: 'warn', combo, entro, cuenta, texto: 'No leí la cuenta' }
   const { caso, falta } = rev.evaluacion
-  if (caso === 'menor') return { tono: 'warn', combo, entro, texto: `Faltan ${bs(falta - rev.total)}` }
-  if (caso === 'mayor') return { tono: 'warn', combo, entro, texto: `Sobran ${bs(rev.total - falta)}` }
-  if (caso === 'ya-cerrada') return { tono: 'warn', combo, entro, texto: 'Ya estaba pagada' }
-  if (rev.avisos.length) return { tono: 'warn', combo, entro, texto: rev.avisos[0] }
-  return { tono: 'ok', combo, entro, texto: caso === 'exacto' ? 'Cuadra' : '' }
+  if (caso === 'menor') {
+    const dif = bs(falta - rev.total)
+    if (tipoMenor === 'comision') return { tono: 'ok', combo, entro, cuenta, texto: `Comisión ${dif}`, pregunta: true }
+    if (tipoMenor === 'parcial') return { tono: 'ok', combo, entro, cuenta, texto: `Paga después ${dif}`, pregunta: true }
+    return { tono: 'warn', combo, entro, cuenta, texto: `Faltan ${dif}`, pregunta: true }
+  }
+  if (caso === 'mayor') return { tono: 'warn', combo, entro, cuenta, texto: `Sobran ${bs(rev.total - falta)}` }
+  if (caso === 'ya-cerrada') return { tono: 'warn', combo, entro, cuenta, texto: 'Ya estaba pagada' }
+  if (rev.avisos.length) return { tono: 'warn', combo, entro, cuenta, texto: rev.avisos[0] }
+  return { tono: 'ok', combo, entro, cuenta, texto: caso === 'exacto' ? 'Cuadra' : '' }
 }
 
 /** Una mesa de la lista: una sola caja donde se pega texto y foto. */
@@ -135,6 +141,15 @@ function FilaMesa({ area, m, valor, alCambiar, resumen }) {
                 {resumen.combo && <span className="tabular font-display text-base font-semibold">{resumen.entro}</span>}
                 {resumen.combo && <span className="text-mute">{resumen.combo}</span>}
                 {resumen.texto && <span className={cn('ml-auto', tono[resumen.tono])}>{resumen.tono === 'ok' ? `✓ ${resumen.texto}` : resumen.texto}</span>}
+                {resumen.cuenta && <span className="basis-full text-xs text-mute">→ {resumen.cuenta}</span>}
+              </div>
+            )}
+            {resumen?.pregunta && (
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                {[['parcial', 'Paga después'], ['comision', 'Comisión']].map(([v, t]) => (
+                  <Button key={v} variant={valor?.tipoMenor === v ? 'primary' : 'ghost'}
+                    onClick={() => alCambiar((x) => ({ ...x, tipoMenor: x.tipoMenor === v ? null : v }))}>{t}</Button>
+                ))}
               </div>
             )}
           </>
@@ -211,7 +226,7 @@ export default function CargarMesas({ noche, areas, combos, cuentas, combosPorId
   const resumenes = Object.fromEntries(armadas.map((a) => {
     if (!a.recibos) return [a.clave, resumir({ leyendo: true })]
     const rev = revisarMesa({ clave: a.clave, mesa: a.mesa, recibos: a.recibos, pagosPrevios: a.previos, combosPorId, repetidos: repLote, otra: a.otra })
-    return [a.clave, resumir({ mesa: a.mesa, rev, sinFoto: !a.recibos.length })]
+    return [a.clave, resumir({ mesa: a.mesa, rev, recibos: a.recibos, tipoMenor: lote[a.clave]?.tipoMenor, sinFoto: !a.recibos.length })]
   }))
 
   async function calcular() {
@@ -225,7 +240,7 @@ export default function CargarMesas({ noche, areas, combos, cuentas, combosPorId
         leidos.set(faltan[i], await leerArchivo(faltan[i], cuentas))
       }
       const res = llenas.map(([k, v]) => armarMesa(k, v)).filter(Boolean)
-        .map((a) => ({ ...a, enBase: {}, tipoMenor: null, acepta: false }))
+        .map((a) => ({ ...a, enBase: {}, tipoMenor: lote[a.clave]?.tipoMenor ?? null, acepta: false }))
       setAvance('Revisando…')
       await Promise.all(res.map(async (r) => {
         await Promise.all(r.recibos.map(async (rc, i) => {

@@ -135,3 +135,76 @@ test('texto ilegible: avisa todo lo que falta', () => {
   const r = leerComprobante('@@ ## foto borrosa', { cuentas })
   assert.deepEqual(r.faltan, ['monto', 'cuenta', 'fecha', 'operacion'])
 })
+
+// ---------- Texto real sacado con OCR de capturas (nombres y cuentas cambiados) ----------
+test('captura BNB interbancaria: "La suma de Bs.", bancarización y hora del reloj del teléfono', () => {
+  const texto = `4:27 N . = ED
+Xx Comprobante <-
+E 1de1 ferencia interbancaria
+Referencia: PACHA BOLIVIAN SUNSETS
+Fecha de la transacción: 08/12/2026
+Hora de la transacción: 18:32:49
+Nombre del originante: PEREZ ROJAS ANA
+Se debitó de su caja de ahorro: 150****111
+Nombre del destinatario: PACHA BOLIVIAN SUNSETS
+Banco destino: BANCO DE CREDITO
+Se acreditó a la cuenta: 201******X*307
+La suma de Bs.: 800
+Bancarización: 1P90000001
+O E Q a`
+  const r = leerComprobante(texto, { cuentas })
+  assert.equal(r.monto, 800)
+  assert.equal(r.cuenta.nombre, 'PACHA SUNSET')
+  assert.equal(r.fecha, '2026-12-08T18:32:00-04:00')
+  assert.equal(r.operacion, '1P90000001')
+  assert.equal(r.pagador, 'PEREZ ROJAS ANA')
+  assert.equal(r.banco_origen, 'BNB')
+  assert.deepEqual(r.faltan, [])
+})
+
+test('captura BCP Banca Móvil: cuenta destino completa y n° de transacción', () => {
+  const texto = `Comprobante O
+Enviado por: Juan Carlos Prueba Uno
+Monto: Bs. 100.00
+
+Monto
+
+Bs. 100.00
+
+Fecha y hora
+
+09/12/2026 13:31:28
+
+Motivo
+
+PACHA BOLIVIAN SUNSETS
+A la cuenta
+
+20100000000307
+
+A nombre de
+
+PACHA BOLIVIAN SUNSETS
+Del banco
+
+BCP
+
+De la cuenta
+201-11111111-3-15
+
+A nombre de
+
+Juan Carlos Prueba Uno
+Del banco
+
+Banco de Crédito de Bolivia S.A-
+Número de transacción
+410000000000001`
+  const r = leerComprobante(texto, { cuentas })
+  assert.equal(r.monto, 100)
+  assert.equal(r.cuenta.nombre, 'PACHA SUNSET')
+  assert.equal(r.fecha, '2026-12-09T13:31:00-04:00')
+  assert.equal(r.operacion, '410000000000001')
+  assert.equal(r.pagador, 'Juan Carlos Prueba Uno')
+  assert.equal(r.banco_origen, 'BCP')
+})

@@ -18,10 +18,13 @@ const BANCOS = [
 ]
 
 // Etiquetas que suelen ir antes de cada dato (en texto normalizado)
-const ET_MONTO = /(?:monto|importe|total|valor)(?: (?:transferido|debitado|enviado|pagado|de la transaccion|bs|bob))*/
+const ET_MONTO = /(?:la suma de(?: bs\.?)?|monto|importe|total|valor)(?: (?:transferido|debitado|enviado|pagado|de la transaccion|bs|bob))*/
 const ET_OPERACION = /(?:n(?:ro|umero|o|°|º)?\.? ?(?:de )?(?:transaccion|operacion|comprobante|tramite|referencia|bancarizacion)|codigo de (?:transaccion|operacion)|id de transaccion|transaccion|bancarizacion|referencia|comprobante)/
 const ET_PAGADOR = /(?:nombre del originante|originante|ordenante|remitente|titular de origen|titular origen|enviado por|pagador|^de(?= ?:))/
 const ET_DESTINO = /(?:cuenta destino|cuenta de destino|cuenta abono|cuenta beneficiario|a la cuenta|destinatario|beneficiario|para|cuenta)/
+
+/** Normaliza cada línea sin juntar las líneas. */
+const normalizarLineas = (s) => String(s ?? '').split('\n').map(normalizar).join('\n')
 
 const MESES = { ene: 1, feb: 2, mar: 3, abr: 4, may: 5, jun: 6, jul: 7, ago: 8, sep: 9, set: 9, oct: 10, nov: 11, dic: 12 }
 
@@ -50,7 +53,7 @@ function leerMontoDe(lineas, texto) {
   const v = valorTras(lineas, ET_MONTO, conMoneda)
   if (v) return leerMonto(v.match(/\d[\d.,]*(?:\s\d{3})*/)[0])
   // Si no hay etiqueta: la cifra que va junto a "Bs" o "BOB"
-  const m = texto.match(/(?:bs\.?|bob)\s*([\d][\d.,]*)/i) || texto.match(/([\d][\d.,]*)\s*(?:bs\.?|bob)\b/i)
+  const m = texto.match(/(?:bs\.?|bob)[\s:]*([\d][\d.,]*)/i) || texto.match(/([\d][\d.,]*)\s*(?:bs\.?|bob)\b/i)
   return m ? leerMonto(m[1]) : null
 }
 
@@ -63,7 +66,7 @@ function leerOperacion(lineas) {
 }
 
 function leerFecha(texto) {
-  const t = normalizar(texto)
+  const t = normalizarLineas(texto)
   let d, mes, a
   let m = t.match(/\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})\b/)
   if (m) [, d, mes, a] = m
@@ -73,7 +76,14 @@ function leerFecha(texto) {
     mes = MESES[mes]
   } else return null
   a = Number(a) < 100 ? 2000 + Number(a) : Number(a)
-  const h = t.match(/\b(\d{1,2}):(\d{2})(?::\d{2})?\s*(a\.? ?m|p\.? ?m)?/)
+  // Hora: la de la línea de la fecha o de "hora"; si no, una con segundos.
+  // (Así no se toma la hora del reloj del teléfono en una captura de pantalla.)
+  const reHora = /\b(\d{1,2}):(\d{2})(?::\d{2})?\s*(a\.? ?m|p\.? ?m)?/
+  const lineas = t.split('\n')
+  const h =
+    lineas.filter((l) => l.includes(m[0]) || /\bhora\b/.test(l)).map((l) => l.match(reHora)).find(Boolean) ??
+    t.match(/\b(\d{1,2}):(\d{2}):\d{2}\s*(a\.? ?m|p\.? ?m)?/) ??
+    t.match(reHora)
   let hora = h ? Number(h[1]) : 0
   if (h?.[3]?.startsWith('p') && hora < 12) hora += 12
   if (h?.[3]?.startsWith('a') && hora === 12) hora = 0
@@ -113,9 +123,16 @@ function leerPagador(lineas) {
   return v ? v.replace(/\s+/g, ' ').trim() : null
 }
 
+// Formatos reconocibles aunque el logo del banco no se lea
+const FORMATOS = [['BNB', /se debito de su caja de ahorro|la suma de bs/]]
+
+/** Banco desde el que se pagó: ignora las líneas del banco destino. */
 function leerBanco(texto) {
-  const t = normalizar(texto)
-  return BANCOS.find(([, re]) => re.test(t))?.[0] ?? null
+  const t = normalizarLineas(texto)
+    .split('\n')
+    .filter((l) => !/destino|destinatario|beneficiario/.test(l))
+    .join('\n')
+  return BANCOS.find(([, re]) => re.test(t))?.[0] ?? FORMATOS.find(([, re]) => re.test(t))?.[0] ?? null
 }
 
 /**

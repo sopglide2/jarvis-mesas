@@ -43,6 +43,8 @@ está bien y suma por cuenta para comparar con el banco.
   (nunca se edita una migración ya aplicada). Explicación en `supabase/README.md`.
 - Toda tabla nueva lleva RLS con `private.es_miembro()` / `private.es_admin()`
   y en las políticas se envuelven las funciones en `(select ...)`.
+- Toda tabla nueva necesita también `grant select, insert, update, delete ... to
+  authenticated` (Supabase ya no los da solos). Nunca des permisos a `anon`.
 - En el frontend usa solo `supabase` de `@/lib/supabase` (clave pública).
   La clave `service_role` y la de la IA nunca van al navegador ni al repo.
 

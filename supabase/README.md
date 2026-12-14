@@ -6,8 +6,11 @@ Las migraciones de `migrations/` se aplican en orden:
 2. `…_storage_comprobantes.sql` — bucket privado `comprobantes` para las fotos.
 3. `…_datos_iniciales.sql` — áreas, combos con precio base y cuentas (sin números completos).
 4. `…_politicas_admin_sin_select.sql` — separa las políticas de admin para que cada lectura evalúe una sola política.
+5. `…_permisos_tablas.sql` — permisos de tabla para usuarios con sesión (los proyectos nuevos de Supabase no los dan solos). Sin esto, nadie ve nada aunque sea miembro.
 
-Proyecto: **jarvis-mesas** (`uyzkbalryhbgrzkgpczq`, región São Paulo). Las 4 migraciones ya están aplicadas.
+Proyecto: **jarvis-mesas** (`uyzkbalryhbgrzkgpczq`, región São Paulo). Las 5 migraciones ya están aplicadas.
+
+> Toda tabla nueva necesita, además de RLS, su `grant ... to authenticated`.
 
 ## Quién puede hacer qué
 

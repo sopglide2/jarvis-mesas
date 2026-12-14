@@ -2,7 +2,7 @@ import { asset } from '@/lib/asset'
 import { Button, Magnet } from '@/components/ui'
 import { useAuth } from '@/providers/AuthProvider.jsx'
 
-export default function Header({ onNuevo }) {
+export default function Header({ onNuevo, pendientes = 0 }) {
   const { miembro, salir } = useAuth()
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-night/70 backdrop-blur-xl">
@@ -17,7 +17,8 @@ export default function Header({ onNuevo }) {
           <Magnet strength={0.25}>
             <Button onClick={onNuevo} disabled={!onNuevo}>
               <span className="text-lg leading-none">+</span>
-              <span className="whitespace-nowrap">Nuevo<span className="hidden sm:inline"> comprobante</span></span>
+              <span className="whitespace-nowrap">Cargar<span className="hidden sm:inline"> mesas</span></span>
+              {pendientes > 0 && <span className="tabular grid h-5 min-w-5 place-items-center rounded-full bg-night px-1 text-xs text-gold">{pendientes}</span>}
             </Button>
           </Magnet>
           <Button variant="ghost" onClick={salir} title={miembro ? `Salir (${miembro.nombre})` : 'Salir'} className="px-3.5">

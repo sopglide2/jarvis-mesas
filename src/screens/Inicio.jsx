@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import Header from '@/components/layout/Header.jsx'
-import NuevoComprobante from '@/screens/NuevoComprobante.jsx'
+import CargarMesas from '@/screens/CargarMesas.jsx'
 import { CountUp, Reveal, ShinyText, SplitText, SpotlightCard } from '@/components/ui'
 import useDatosNoche from '@/hooks/useDatosNoche'
 import { reporteNoche, totalesNoche } from '@/lib/calculos'
@@ -17,6 +17,7 @@ const moverSemana = (iso, dias) => {
 export default function Inicio() {
   const [noche, setNoche] = useState(proximoSabado)
   const [nuevo, setNuevo] = useState(false)
+  const [lote, setLote] = useState({}) // lo pegado en cada mesa; se mantiene al cerrar
   const { areas, combos, cuentas, combosPorId, pagos, estado, error } = useDatosNoche(noche)
   const t = useMemo(() => totalesNoche(pagos, combosPorId), [pagos, combosPorId])
   const totalMesas = areas.reduce((s, a) => s + a.mesas, 0)
@@ -32,14 +33,18 @@ export default function Inicio() {
 
   return (
     <>
-      <Header onNuevo={estado === 'error' ? undefined : () => setNuevo(true)} />
+      <Header pendientes={Object.keys(lote).length} onNuevo={estado === 'error' ? undefined : () => setNuevo(true)} />
       {nuevo && (
-        <NuevoComprobante
+        <CargarMesas
           noche={noche}
           areas={areas}
           combos={combos}
           cuentas={cuentas}
           combosPorId={combosPorId}
+          pagos={pagos}
+          mapa={r.mapa}
+          lote={lote}
+          setLote={setLote}
           alCerrar={() => setNuevo(false)}
         />
       )}

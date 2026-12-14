@@ -7,7 +7,7 @@ import { nocheLegible } from '@/lib/noche'
 import { leerComprobante } from '@/lib/lectura/comprobante'
 import { extraerTexto } from '@/lib/lectura/extraer'
 import { buscarRepetido, guardarPagos } from '@/lib/pagos'
-import { armarFilas, sumarMontos } from '@/lib/registro'
+import { armarFilas, evaluarPago, sumarMontos } from '@/lib/registro'
 import { claveMesa, datosMesa, repetidosEnLote, revisarMesa } from '@/lib/lote'
 
 // Todas las mesas en una página: se pega texto y comprobantes en cada una,
@@ -81,7 +81,7 @@ function resumir({ mesa, rev, recibos = [], tipoMenor, leyendo, sinFoto }) {
 }
 
 /** Una mesa de la lista: una sola caja donde se pega texto y foto. */
-function FilaMesa({ area, m, valor, alCambiar, resumen }) {
+function FilaMesa({ area, m, valor, alCambiar, resumen, cuentas }) {
   const lleno = !!(valor?.texto?.trim() || valor?.archivos?.length)
   const agregar = ({ archivos = [], texto = '' }) =>
     alCambiar((v = { texto: '', archivos: [] }) => ({
@@ -142,6 +142,17 @@ function FilaMesa({ area, m, valor, alCambiar, resumen }) {
                 {resumen.combo && <span className="text-mute">{resumen.combo}</span>}
                 {resumen.texto && <span className={cn('ml-auto', tono[resumen.tono])}>{resumen.tono === 'ok' ? `✓ ${resumen.texto}` : resumen.texto}</span>}
                 {resumen.cuenta && <span className="basis-full text-xs text-mute">→ {resumen.cuenta}</span>}
+              </div>
+            )}
+            {!valor?.archivos?.length && (
+              <div className="mt-2">
+                <p className="px-1 text-xs text-mute">Sin comprobante · pagó completo en</p>
+                <div className="mt-1.5 grid grid-cols-3 gap-2">
+                  {cuentas.map((c) => (
+                    <Button key={c.id} variant={valor?.cuentaManual === c.id ? 'primary' : 'ghost'} className="px-2 text-[13px]"
+                      onClick={() => alCambiar((x) => ({ ...x, cuentaManual: x.cuentaManual === c.id ? null : c.id }))}>{c.nombre}</Button>
+                  ))}
+                </div>
               </div>
             )}
             {resumen?.pregunta && (
@@ -217,6 +228,12 @@ export default function CargarMesas({ noche, areas, combos, cuentas, combosPorId
       area, numero, texto: v.texto, combos, areas, monto: recibos ? sumarMontos(recibos) : 0,
       comboPrevio: comboPrevio != null ? combosPorId.get(comboPrevio) ?? null : null,
     })
+    // Sin comprobante: "Pagó completo" en la cuenta elegida, por lo que falta del combo
+    const cuentaManual = !archivos.length && v.cuentaManual != null ? cuentas.find((c) => c.id === v.cuentaManual) : null
+    if (cuentaManual) {
+      const { falta } = evaluarPago({ monto: 0, combo: mesa.combo, pagosPrevios: previos, combosPorId })
+      return { clave, mesa, otra, previos, mensaje: v.texto, recibos: [{ monto: falta || '', cuenta: cuentaManual, cuenta_leida: 'sin comprobante', operacion: '', archivo: null }] }
+    }
     return { clave, mesa, otra, recibos, previos, mensaje: v.texto }
   }
 
@@ -226,7 +243,12 @@ export default function CargarMesas({ noche, areas, combos, cuentas, combosPorId
   const resumenes = Object.fromEntries(armadas.map((a) => {
     if (!a.recibos) return [a.clave, resumir({ leyendo: true })]
     const rev = revisarMesa({ clave: a.clave, mesa: a.mesa, recibos: a.recibos, pagosPrevios: a.previos, combosPorId, repetidos: repLote, otra: a.otra })
-    return [a.clave, resumir({ mesa: a.mesa, rev, recibos: a.recibos, tipoMenor: lote[a.clave]?.tipoMenor, sinFoto: !a.recibos.length })]
+    const r = resumir({ mesa: a.mesa, rev, recibos: a.recibos, tipoMenor: lote[a.clave]?.tipoMenor, sinFoto: !a.recibos.length })
+    if (a.recibos.length && !a.recibos[0].archivo) {
+      r.cuenta = `${r.cuenta} · sin comprobante`
+      if (!a.mesa.combo) Object.assign(r, { tono: 'warn', texto: 'Falta el combo' })
+    }
+    return [a.clave, r]
   }))
 
   async function calcular() {
@@ -324,7 +346,7 @@ export default function CargarMesas({ noche, areas, combos, cuentas, combosPorId
                 <ul className="space-y-2">
                   {mesas.map((m) => {
                     const k = claveMesa(area.id, m.numero)
-                    return <FilaMesa key={k} area={area} m={m} valor={lote[k]} alCambiar={cambiar(k)} resumen={resumenes[k]} />
+                    return <FilaMesa key={k} area={area} m={m} valor={lote[k]} alCambiar={cambiar(k)} resumen={resumenes[k]} cuentas={cuentas} />
                   })}
                 </ul>
               </section>
@@ -369,7 +391,7 @@ export default function CargarMesas({ noche, areas, combos, cuentas, combosPorId
                         if (!faltaMonto && !faltaCuenta && !repetido) return null
                         return (
                           <div key={i} className="flex flex-wrap items-center gap-2">
-                            <Miniatura archivo={x.archivo} />
+                            {x.archivo && <Miniatura archivo={x.archivo} />}
                             {faltaMonto && (
                               <input type="number" inputMode="decimal" min={0} step="0.01" placeholder="Monto" aria-label="Monto"
                                 value={x.monto ?? ''} onChange={(e) => editarRecibo(r.clave, i, 'monto', e.target.value)}

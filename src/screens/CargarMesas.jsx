@@ -66,7 +66,7 @@ function resumir({ mesa, rev, recibos = [], tipoMenor, leyendo, sinFoto }) {
   if (sinFoto) return { tono: 'warn', texto: 'Falta la foto' }
   if (rev.bloqueos.length) return { tono: 'bad', combo, entro, cuenta, texto: 'Repetido' }
   if (rev.faltan.some((f) => f.endsWith('.monto'))) return { tono: 'warn', combo, entro, cuenta, texto: 'No leí el monto' }
-  if (rev.faltan.some((f) => f.endsWith('.cuenta'))) return { tono: 'warn', combo, entro, cuenta, texto: 'No leí la cuenta' }
+  if (rev.faltan.some((f) => f.endsWith('.cuenta'))) return { tono: 'warn', combo, entro, cuenta, texto: '¿A qué cuenta?', pideCuenta: true }
   const { caso, falta } = rev.evaluacion
   if (caso === 'menor') {
     const dif = bs(falta - rev.total)
@@ -171,6 +171,14 @@ function FilaMesa({ area, m, valor, alCambiar, resumen, cuentas }) {
                 </div>
               </div>
             )}
+            {valor?.archivos?.length > 0 && (resumen?.pideCuenta || valor?.cuentaFoto != null) && (
+              <div className="mt-2 grid grid-cols-3 gap-2">
+                {cuentas.map((c) => (
+                  <Button key={c.id} variant={valor?.cuentaFoto === c.id ? 'primary' : 'ghost'} className="px-2 text-[13px]"
+                    onClick={() => alCambiar((x) => ({ ...x, cuentaFoto: x.cuentaFoto === c.id ? null : c.id }))}>{c.nombre}</Button>
+                ))}
+              </div>
+            )}
             {resumen?.pregunta && (
               <div className="mt-2 grid grid-cols-2 gap-2">
                 {[['parcial', 'Paga después'], ['comision', 'Comisión']].map(([v, t]) => (
@@ -252,7 +260,11 @@ export default function CargarMesas({ noche, areas, combos, cuentas, combosPorId
     const area = areaPorId.get(areaId)
     if (!area) return []
     const archivos = v.archivos ?? []
-    const leido = archivos.every((a) => leidos.has(a)) ? archivos.map((a) => ({ ...leidos.get(a), archivo: a })) : null
+    // Si no se leyó la cuenta del comprobante (por ejemplo MAMA), vale la que se toque en la mesa
+    const cuentaFoto = v.cuentaFoto != null ? cuentas.find((c) => c.id === v.cuentaFoto) ?? null : null
+    const leido = archivos.every((a) => leidos.has(a))
+      ? archivos.map((a) => { const r = leidos.get(a); return { ...r, archivo: a, cuenta: r.cuenta ?? cuentaFoto, cuenta_leida: r.cuenta ? r.cuenta_leida : cuentaFoto ? `${cuentaFoto.nombre} (elegida)` : r.cuenta_leida } })
+      : null
     const cuenta = !archivos.length ? cuentaSinFoto(v) : null
 
     const varias = mesasDelMensaje(v.texto, areas)

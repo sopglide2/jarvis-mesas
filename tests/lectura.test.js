@@ -233,3 +233,47 @@ Bancarización: 1P40000002`
   assert.equal(r.pagador, 'LUIS PRUEBA DOS')
   assert.equal(r.banco_origen, 'BNB')
 })
+
+// ---------- Yape (BCP) ----------
+const yape = (monto, op) => `6
+
+¡Yapeaste!
+
+${monto}
+
+Pacha Bolivian Sunsets
+
+S 12 dic. 2026 (12:25 a.m.
+
+E PACHA BOLIVIAN SUNSETS
+
+DATOS DE LA TRANSACCIÓN
+
+Cuenta 20150000000307
+
+Destino Banco De Crédito De
+
+Bolivia
+
+Nro. de transacción ${op}
+
+Realizado por Juan Perez
+Lopez
+
+Con el respaldo del Y»BCP>`
+
+test('Yape: monto bajo "¡Yapeaste!" aunque el lector vea "8s 500"', () => {
+  const r = leerComprobante(yape('8s 500', '1111111111'), { cuentas })
+  assert.equal(r.monto, 500)
+  assert.equal(r.cuenta.nombre, 'PACHA SUNSET')
+  assert.equal(r.fecha, '2026-12-12T00:25:00-04:00')
+  assert.equal(r.pagador, 'Juan Perez')
+  assert.equal(leerComprobante(yape('Bs 1.300', '1'), { cuentas }).monto, 1300)
+})
+
+test('Yape: el n° de transacción no es el número de cuenta (dos Yape distintos no son repetidos)', () => {
+  const a = leerComprobante(yape('Bs 500', '1165000001'), { cuentas })
+  const b = leerComprobante(yape('Bs 480', '1165000002'), { cuentas })
+  assert.equal(a.operacion, '1165000001')
+  assert.equal(b.operacion, '1165000002')
+})

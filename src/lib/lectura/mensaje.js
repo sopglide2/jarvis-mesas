@@ -21,7 +21,7 @@ const sinEncabezado = (l) => l.replace(/^\s*\[[^\]]*\]\s*[^:]{1,40}:\s*/, '').tr
 const palabras = (s) => normalizar(s).replace(/([a-z])(\d)/g, '$1 $2').replace(/[^a-z0-9#]+/g, ' ').trim().split(' ').filter(Boolean)
 
 /** Busca un área como palabra completa ("pacha" no coincide con "pachamama"). */
-function buscarArea(linea, areas) {
+export function buscarArea(linea, areas) {
   const ws = palabras(linea)
   // Las áreas de nombre más largo primero
   const orden = [...areas].sort((a, b) => b.nombre.length - a.nombre.length)
@@ -42,7 +42,7 @@ function buscarMesa(linea) {
 }
 
 /** Combo más largo que aparezca en la línea ("cumpleañero jager" gana a "cumpleañero"). */
-function buscarCombo(linea, combos) {
+export function buscarCombo(linea, combos) {
   const t = ` ${palabras(linea).join(' ')} `
   const candidatos = [
     ...combos.map((c) => ({ clave: palabras(c.nombre).join(' '), combo: c })),

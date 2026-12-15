@@ -1,6 +1,7 @@
 // Cargar varias mesas de una vez: se pega texto y comprobantes en cada mesa y
 // al final "Calcular todo" revisa cada una (funciones puras, con pruebas).
-import { leerMensaje } from './lectura/mensaje.js'
+import { buscarArea, buscarCombo, leerMensaje } from './lectura/mensaje.js'
+import { normalizar } from './lectura/texto.js'
 import { evaluarPago, sumarMontos } from './registro.js'
 import { normalizarOperacion } from './operacion.js'
 import { bs } from './formato.js'
@@ -75,4 +76,57 @@ export function revisarMesa({ clave, mesa, recibos, pagosPrevios = [], combosPor
     lista: (tipoMenor, aceptaAvisos) =>
       !faltan.length && !bloqueos.length && (!pregunta || !!tipoMenor) && (!avisos.length || !!aceptaAvisos),
   }
+}
+
+// ---------- Un comprobante para varias mesas ("lounge 9 y 10") ----------
+
+/** Si el mensaje nombra varias mesas de un área ("lounge 9 y 10", "pacha 3, 4"), las devuelve. */
+export function mesasDelMensaje(texto, areas = []) {
+  for (const linea of String(texto ?? '').split(/\r?\n/)) {
+    const area = buscarArea(linea, areas)
+    if (!area) continue
+    const resto = normalizar(linea).replace(normalizar(area.nombre), ' ')
+    const numeros = [...new Set((resto.match(/\d{1,3}/g) ?? []).map(Number))].filter((n) => n >= 1)
+    return numeros.length >= 2 ? { area, numeros } : null
+  }
+  return null
+}
+
+/** Combos en el orden en que aparecen, uno por línea ("Combo cumpleañero" dos veces = dos combos). */
+export function combosDelMensaje(texto, combos = [], areas = []) {
+  return String(texto ?? '').split(/\r?\n/)
+    .filter((l) => !buscarArea(l, areas))
+    .map((l) => buscarCombo(l, combos))
+    .filter(Boolean)
+}
+
+/**
+ * Reparte un monto entre mesas según lo que le falta a cada una.
+ * Alcanza: cada una recibe lo suyo y lo que sobra va a la última.
+ * No alcanza: en proporción, en Bs enteros, la última se lleva el redondeo.
+ */
+export function dividirMonto(total, faltas) {
+  const c = (v) => Math.round(Number(v || 0) * 100)
+  const t = c(total)
+  const fs = faltas.map(c)
+  const suma = fs.reduce((s, x) => s + x, 0)
+  let partes
+  if (suma && t >= suma) partes = fs.map((x, i) => (i === fs.length - 1 ? x + t - suma : x))
+  else {
+    // Sin precios se reparte igual; si no alcanza, en proporción a lo que falta
+    const peso = suma ? fs : fs.map(() => 1)
+    const total = suma || fs.length
+    partes = peso.map((x) => Math.floor((t * x) / total / 100) * 100)
+    partes[partes.length - 1] += t - partes.reduce((s, x) => s + x, 0)
+  }
+  return partes.map((x) => x / 100)
+}
+
+/** "pagado en parthium" → la cuenta PARTHIUM. */
+export function cuentaDelTexto(texto, cuentas = []) {
+  const t = normalizar(texto)
+  const m = t.match(/pag(?:ado|ada|o|ó)\s+(?:en|a)\s+(?:la\s+)?(?:cuenta\s+)?([a-z ]+)/)
+  if (!m) return null
+  return cuentas.find((c) => m[1].trim().startsWith(normalizar(c.nombre))) ??
+    cuentas.find((c) => m[1].trim().startsWith(normalizar(c.nombre).split(' ')[0])) ?? null
 }

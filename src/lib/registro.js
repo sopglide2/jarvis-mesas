@@ -50,7 +50,8 @@ export function repetidosEntreSi(recibos) {
  */
 export function armarFilas({ noche, mesa, recibos, evaluacion, tipoMenor, mensaje }) {
   const total = sumarMontos(recibos)
-  const cierra = evaluacion.caso === 'exacto' || evaluacion.caso === 'mayor' || (evaluacion.caso === 'menor' && tipoMenor === 'comision')
+  // Sin combo de la lista ("combo gin" sin precio cargado): se acepta como pagado
+  const cierra = evaluacion.caso === 'exacto' || evaluacion.caso === 'mayor' || evaluacion.caso === 'sin-precio' || (evaluacion.caso === 'menor' && tipoMenor === 'comision')
   const comision = evaluacion.caso === 'menor' && tipoMenor === 'comision' ? (c(evaluacion.falta) - c(total)) / 100 : 0
   const combo = mesa.combo ?? null
   return recibos.map((r, i) => ({

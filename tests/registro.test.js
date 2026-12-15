@@ -72,3 +72,11 @@ test('detecta el mismo comprobante subido dos veces en el mismo envío', () => {
   const r = repetidosEntreSi([rec(100, { operacion: '1P-4193' }), rec(200), rec(100, { operacion: '1p 4193' })])
   assert.deepEqual([...r].sort(), [0, 2])
 })
+
+test('combo que no está en la lista: se acepta y queda completo', () => {
+  const e = evaluarPago({ monto: 400, combo: null })
+  assert.equal(e.caso, 'sin-precio')
+  const [f] = armarFilas({ noche, mesa: mesa({ combo: null }), recibos: [rec(400)], evaluacion: e })
+  assert.equal(f.cierre, 'completo')
+  assert.equal(f.combo_id, null)
+})

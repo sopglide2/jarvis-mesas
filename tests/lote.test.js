@@ -125,3 +125,16 @@ test('"pagado en parthium" elige la cuenta', () => {
   assert.equal(cuentaDelTexto('pago en mama', cs).id, 3)
   assert.equal(cuentaDelTexto('Ana\ncumple', cs), null)
 })
+
+test('"Combo Pachamama": 900/1000 es Pachamama; 1200/1300 es Pachamama Cumpleañero', () => {
+  const pm = { id: 9, nombre: 'Pachamama', precio: 1000, es_pachamama: true }
+  const pmc = { id: 2, nombre: 'Pachamama Cumpleañero', precio: 1300, es_pachamama: true }
+  const cs = [cumple, pm, pmc]
+  const combo = (monto, texto = 'Ana\nCombo Pachamama') => datosMesa({ area: pachaA, numero: 1, texto, combos: cs, areas, monto }).mesa.combo.id
+  assert.equal(combo(900), 9)
+  assert.equal(combo(1000), 9)
+  assert.equal(combo(1200), 2)
+  assert.equal(combo(1300), 2)
+  assert.equal(combo(0), 9) // sin monto aún: el que dice el mensaje
+  assert.equal(combo(980, 'Ana\ncumpleañero'), 1) // otros combos no cambian
+})

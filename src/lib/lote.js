@@ -17,12 +17,22 @@ export function comboPorMonto(monto, combos = []) {
 }
 
 /**
+ * "Combo Pachamama" sirve para los dos: según lo que entró, Pachamama (1000; 900 con comisión)
+ * o Pachamama Cumpleañero (1300; 1200 con comisión). Se elige el más barato que cubra el monto.
+ */
+export function pachamamaPorMonto(combo, monto, combos = []) {
+  if (!combo?.es_pachamama || !monto) return combo
+  const pm = combos.filter((c) => c.es_pachamama).sort((a, b) => a.precio - b.precio)
+  return pm.find((c) => Number(c.precio) >= Number(monto)) ?? pm[pm.length - 1] ?? combo
+}
+
+/**
  * Datos de la mesa a partir de lo pegado. La mesa ya está elegida (fila de la lista);
  * del mensaje solo se toman cliente y combo, y se avisa si dice otra mesa.
  */
 export function datosMesa({ area, numero, texto, combos = [], areas = [], monto = 0, comboPrevio = null }) {
   const m = leerMensaje(texto, { areas, combos })
-  const combo = m.combo ?? comboPrevio ?? (monto ? comboPorMonto(monto, combos) : null)
+  const combo = comboPrevio ?? pachamamaPorMonto(m.combo, monto, combos) ?? (monto ? comboPorMonto(monto, combos) : null)
   const otra = m.area && m.mesa != null && (m.area.id !== area.id || m.mesa !== numero) ? `${m.area.nombre} ${m.mesa}` : null
   return { mesa: { area, mesa: numero, cliente: m.cliente, combo }, otra }
 }

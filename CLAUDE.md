@@ -71,6 +71,10 @@ está bien y suma por cuenta para comparar con el banco.
   muestra al instante cuánto entró y qué combo es. "Calcular todo" revisa
   todo junto; "Guardar todo" guarda las que cuadran. La mesa sale de la fila,
   del mensaje solo cliente y combo (si falta, se deduce del monto).
+  Un comprobante para varias mesas ("lounge 9 y 10", un combo por línea): se
+  pega en una y el monto se reparte según el combo de cada mesa; si falta, se
+  pregunta paga después o comisión para todas. Sin foto: "pagado en parthium"
+  en el mensaje elige la cuenta sola.
 - Pocas palabras en la interfaz: el dueño prefiere textos cortos.
 
 ## Comandos

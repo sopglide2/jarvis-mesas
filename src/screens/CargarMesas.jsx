@@ -8,7 +8,7 @@ import { leerComprobante } from '@/lib/lectura/comprobante'
 import { extraerTexto } from '@/lib/lectura/extraer'
 import { buscarRepetido, guardarPagos } from '@/lib/pagos'
 import { armarFilas, evaluarPago, sumarMontos } from '@/lib/registro'
-import { claveMesa, datosMesa, repetidosEnLote, revisarMesa } from '@/lib/lote'
+import { claveMesa, combosDelMensaje, cuentaDelTexto, datosMesa, dividirMonto, mesasDelMensaje, repetidosEnLote, revisarMesa } from '@/lib/lote'
 
 // Todas las mesas en una página: se pega texto y comprobantes en cada una,
 // cada mesa muestra al instante combo y cuánto entró; "Calcular todo" revisa y guarda todo junto.
@@ -100,6 +100,21 @@ function FilaMesa({ area, m, valor, alCambiar, resumen, cuentas }) {
   }
 
   const tono = { ok: 'text-ok', warn: 'text-warn', bad: 'text-bad', mute: 'text-mute' }
+
+  // Mesa que se llena sola porque el mensaje de otra la nombra ("lounge 9 y 10")
+  if (!lleno && resumen?.vinculo) {
+    return (
+      <li className={cn('flex min-h-11 items-center gap-3 rounded-2xl border bg-panel/70 px-3 py-2.5', resumen.tono === 'ok' ? 'border-ok/40' : 'border-gold/45')}>
+        <span className="tabular w-8 shrink-0 font-display text-xl font-bold sm:w-[52px] sm:text-2xl">{m.numero}</span>
+        <span className="min-w-0 flex-1 text-sm">
+          <span className="tabular font-semibold">{resumen.entro ?? ''}</span>
+          <span className="text-mute"> {resumen.combo ? `· ${resumen.combo} ` : ''}· con {resumen.vinculo}</span>
+        </span>
+        {resumen.texto && <span className={cn('shrink-0 text-sm', tono[resumen.tono])}>{resumen.tono === 'ok' ? '✓' : resumen.texto}</span>}
+      </li>
+    )
+  }
+
   return (
     <li
       className={cn('flex gap-3 rounded-2xl border bg-panel/70 p-2.5 transition-colors sm:p-3',
@@ -138,6 +153,7 @@ function FilaMesa({ area, m, valor, alCambiar, resumen, cuentas }) {
             </div>
             {resumen && (
               <div className="mt-2 flex flex-wrap items-baseline gap-x-2 border-t border-line px-1 pt-2 text-sm">
+                {resumen.mesas && <span className="basis-full text-xs font-semibold text-gold">{resumen.mesas}</span>}
                 {resumen.combo && <span className="tabular font-display text-base font-semibold">{resumen.entro}</span>}
                 {resumen.combo && <span className="text-mute">{resumen.combo}</span>}
                 {resumen.texto && <span className={cn('ml-auto', tono[resumen.tono])}>{resumen.tono === 'ok' ? `✓ ${resumen.texto}` : resumen.texto}</span>}
@@ -149,8 +165,8 @@ function FilaMesa({ area, m, valor, alCambiar, resumen, cuentas }) {
                 <p className="px-1 text-xs text-mute">Sin comprobante · pagó completo en</p>
                 <div className="mt-1.5 grid grid-cols-3 gap-2">
                   {cuentas.map((c) => (
-                    <Button key={c.id} variant={valor?.cuentaManual === c.id ? 'primary' : 'ghost'} className="px-2 text-[13px]"
-                      onClick={() => alCambiar((x) => ({ ...x, cuentaManual: x.cuentaManual === c.id ? null : c.id }))}>{c.nombre}</Button>
+                    <Button key={c.id} variant={(valor?.cuentaManual !== undefined ? valor.cuentaManual : resumen?.cuentaId) === c.id ? 'primary' : 'ghost'} className="px-2 text-[13px]"
+                      onClick={() => alCambiar((x) => ({ ...x, cuentaManual: (x.cuentaManual !== undefined ? x.cuentaManual : resumen?.cuentaId) === c.id ? null : c.id }))}>{c.nombre}</Button>
                   ))}
                 </div>
               </div>
@@ -215,41 +231,91 @@ export default function CargarMesas({ noche, areas, combos, cuentas, combosPorId
   const previosDe = (areaId, numero) => pagos.filter((p) => p.area_id === areaId && p.mesa === numero)
   const areaPorId = useMemo(() => new Map(areas.map((a) => [a.id, a])), [areas])
 
-  /** Mesa armada con lo pegado y lo ya leído (recibos null si falta leer alguno). */
+  /** Cuenta de una mesa sin foto: la que se tocó, o "pagado en parthium" del mensaje. */
+  const cuentaSinFoto = (v) => {
+    if (v.cuentaManual === null) return null
+    if (v.cuentaManual != null) return cuentas.find((c) => c.id === v.cuentaManual) ?? null
+    return cuentaDelTexto(v.texto, cuentas)
+  }
+  const comboPrevioDe = (areaId, numero) => {
+    const id = previosDe(areaId, numero).find((p) => p.combo_id != null)?.combo_id
+    return id != null ? combosPorId.get(id) ?? null : null
+  }
+  const sinComprobante = (monto, cuenta) => ({ monto: monto || '', cuenta, cuenta_leida: 'sin comprobante', operacion: '', archivo: null })
+
+  /**
+   * Mesas armadas con lo pegado y lo ya leído (recibos null si falta leer alguno).
+   * Si el mensaje dice "lounge 9 y 10", devuelve las dos mesas con el monto repartido.
+   */
   function armarMesa(clave, v) {
     const [areaId, numero] = clave.split('|').map(Number)
     const area = areaPorId.get(areaId)
-    if (!area) return null
+    if (!area) return []
     const archivos = v.archivos ?? []
-    const recibos = archivos.every((a) => leidos.has(a)) ? archivos.map((a) => ({ ...leidos.get(a), archivo: a })) : null
-    const previos = previosDe(areaId, numero)
-    const comboPrevio = previos.find((p) => p.combo_id != null)?.combo_id
-    const { mesa, otra } = datosMesa({
-      area, numero, texto: v.texto, combos, areas, monto: recibos ? sumarMontos(recibos) : 0,
-      comboPrevio: comboPrevio != null ? combosPorId.get(comboPrevio) ?? null : null,
-    })
-    // Sin comprobante: "Pagó completo" en la cuenta elegida, por lo que falta del combo
-    const cuentaManual = !archivos.length && v.cuentaManual != null ? cuentas.find((c) => c.id === v.cuentaManual) : null
-    if (cuentaManual) {
-      const { falta } = evaluarPago({ monto: 0, combo: mesa.combo, pagosPrevios: previos, combosPorId })
-      return { clave, mesa, otra, previos, mensaje: v.texto, recibos: [{ monto: falta || '', cuenta: cuentaManual, cuenta_leida: 'sin comprobante', operacion: '', archivo: null }] }
+    const leido = archivos.every((a) => leidos.has(a)) ? archivos.map((a) => ({ ...leidos.get(a), archivo: a })) : null
+    const cuenta = !archivos.length ? cuentaSinFoto(v) : null
+
+    const varias = mesasDelMensaje(v.texto, areas)
+    if (varias && varias.area.id === areaId && varias.numeros.includes(numero)) {
+      const { mesa: base } = datosMesa({ area, numero, texto: v.texto, combos, areas })
+      const cs = combosDelMensaje(v.texto, combos, areas)
+      const mesas = varias.numeros.map((n, i) => ({ area, mesa: n, cliente: base.cliente, combo: comboPrevioDe(areaId, n) ?? cs[i] ?? cs[0] ?? null }))
+      const previos = mesas.map((m) => previosDe(areaId, m.mesa))
+      const faltas = mesas.map((m, i) => evaluarPago({ monto: 0, combo: m.combo, pagosPrevios: previos[i], combosPorId }).falta)
+      const recibos = cuenta ? [sinComprobante(faltas.reduce((s, x) => s + x, 0), cuenta)] : leido
+      return mesas.map((m, i) => ({
+        clave: claveMesa(areaId, m.mesa), grupo: clave, mesa: m, otra: null, previos: previos[i], mensaje: v.texto, cuentaId: cuenta?.id,
+        recibos: recibos && recibos.map((r) => ({ ...r, monto: r.monto === '' ? '' : dividirMonto(r.monto, faltas)[i], operacion: i === 0 ? r.operacion : '' })),
+      }))
     }
-    return { clave, mesa, otra, recibos, previos, mensaje: v.texto }
+
+    const previos = previosDe(areaId, numero)
+    const { mesa, otra } = datosMesa({
+      area, numero, texto: v.texto, combos, areas, monto: leido ? sumarMontos(leido) : 0, comboPrevio: comboPrevioDe(areaId, numero),
+    })
+    // Sin comprobante: "pagó completo" en esa cuenta, por lo que falta del combo
+    if (cuenta) {
+      const { falta } = evaluarPago({ monto: 0, combo: mesa.combo, pagosPrevios: previos, combosPorId })
+      return [{ clave, mesa, otra, previos, mensaje: v.texto, cuentaId: cuenta.id, recibos: [sinComprobante(falta, cuenta)] }]
+    }
+    return [{ clave, mesa, otra, recibos: leido, previos, mensaje: v.texto }]
   }
 
   // Resumen de cada mesa pegada, al instante
-  const armadas = llenas.map(([k, v]) => armarMesa(k, v)).filter(Boolean)
+  const armadas = llenas.flatMap(([k, v]) => armarMesa(k, v))
   const repLote = repetidosEnLote(armadas.filter((a) => a.recibos).map((a) => ({ clave: a.clave, recibos: a.recibos })))
-  const resumenes = Object.fromEntries(armadas.map((a) => {
-    if (!a.recibos) return [a.clave, resumir({ leyendo: true })]
+  const resumenDe = (a) => {
+    if (!a.recibos) return { ...resumir({ leyendo: true }), cuentaId: a.cuentaId }
     const rev = revisarMesa({ clave: a.clave, mesa: a.mesa, recibos: a.recibos, pagosPrevios: a.previos, combosPorId, repetidos: repLote, otra: a.otra })
-    const r = resumir({ mesa: a.mesa, rev, recibos: a.recibos, tipoMenor: lote[a.clave]?.tipoMenor, sinFoto: !a.recibos.length })
+    const r = resumir({ mesa: a.mesa, rev, recibos: a.recibos, tipoMenor: lote[a.grupo ?? a.clave]?.tipoMenor, sinFoto: !a.recibos.length })
     if (a.recibos.length && !a.recibos[0].archivo) {
       r.cuenta = `${r.cuenta} · sin comprobante`
       if (!a.mesa.combo) Object.assign(r, { tono: 'warn', texto: 'Falta el combo' })
     }
-    return [a.clave, r]
-  }))
+    return { ...r, cuentaId: a.cuentaId, rev }
+  }
+  const resumenes = {}
+  for (const a of armadas.filter((x) => !x.grupo)) resumenes[a.clave] = resumenDe(a)
+  // Varias mesas con un comprobante: la mesa donde se pegó muestra el total; las otras, su parte
+  const grupos = new Map()
+  for (const a of armadas.filter((x) => x.grupo)) grupos.set(a.grupo, [...(grupos.get(a.grupo) ?? []), a])
+  for (const [grupo, miembros] of grupos) {
+    const rs = miembros.map(resumenDe)
+    const etiqueta = `${miembros[0].mesa.area.nombre} ${miembros.map((m) => m.mesa.mesa).join(' y ')}`
+    miembros.forEach((m, i) => { if (m.clave !== grupo && !lote[m.clave]) resumenes[m.clave] = { ...rs[i], vinculo: etiqueta } })
+    if (rs.some((r) => r.texto === 'Leyendo…')) { resumenes[grupo] = { ...rs[0], vinculo: null }; continue }
+    const nombres = miembros.map((m) => m.mesa.combo?.nombre ?? 'Sin combo')
+    const combo = new Set(nombres).size === 1 ? `${nombres[0]} ×${nombres.length}` : nombres.join(' + ')
+    const total = rs.reduce((s, r) => s + r.rev.total, 0)
+    const malo = rs.find((r) => r.tono !== 'ok' && !r.pregunta)
+    const faltan = rs.filter((r) => r.pregunta).reduce((s, r) => s + (r.rev.evaluacion.falta - r.rev.total), 0)
+    const tipo = lote[grupo]?.tipoMenor
+    let estado
+    if (malo) estado = { tono: malo.tono, texto: malo.texto }
+    else if (faltan > 0) estado = { tono: tipo ? 'ok' : 'warn', texto: `${tipo === 'comision' ? 'Comisión' : tipo === 'parcial' ? 'Paga después' : 'Faltan'} ${bs(faltan)}`, pregunta: true }
+    else estado = { tono: 'ok', texto: `Cuadra · ${miembros.length} mesas` }
+    resumenes[grupo] = { ...rs[0], ...estado, pregunta: !!estado.pregunta, combo, entro: bs(total), mesas: etiqueta }
+  }
 
   async function calcular() {
     setError(null)
@@ -261,8 +327,8 @@ export default function CargarMesas({ noche, areas, combos, cuentas, combosPorId
         setAvance(`Leyendo ${i + 1}/${faltan.length}`)
         leidos.set(faltan[i], await leerArchivo(faltan[i], cuentas))
       }
-      const res = llenas.map(([k, v]) => armarMesa(k, v)).filter(Boolean)
-        .map((a) => ({ ...a, enBase: {}, tipoMenor: lote[a.clave]?.tipoMenor ?? null, acepta: false }))
+      const res = llenas.flatMap(([k, v]) => armarMesa(k, v))
+        .map((a) => ({ ...a, enBase: {}, tipoMenor: lote[a.grupo ?? a.clave]?.tipoMenor ?? null, acepta: false }))
       setAvance('Revisando…')
       await Promise.all(res.map(async (r) => {
         await Promise.all(r.recibos.map(async (rc, i) => {

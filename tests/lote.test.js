@@ -88,3 +88,40 @@ test('ya registrado en la base bloquea; avisos piden "guardar igual"', () => {
   assert.ok(!a.lista())
   assert.ok(a.lista(null, true))
 })
+
+// ---------- Un comprobante para varias mesas ----------
+import { mesasDelMensaje, combosDelMensaje, dividirMonto, cuentaDelTexto } from '../src/lib/lote.js'
+
+const msgDoble = 'lounge 9 y 10\nGary Salas Esprella\nCombo cumpleañero\nCombo cumpleañero'
+
+test('"lounge 9 y 10" son dos mesas de Lounge; una sola mesa no cuenta', () => {
+  const r = mesasDelMensaje(msgDoble, areas)
+  assert.equal(r.area.id, 2)
+  assert.deepEqual(r.numeros, [9, 10])
+  assert.deepEqual(mesasDelMensaje('pacha 3, 4 y 5\nAna', areas).numeros, [3, 4, 5])
+  assert.equal(mesasDelMensaje('pacha 2\nAna\npachamama', areas), null)
+  assert.equal(mesasDelMensaje('Ana\ncumple', areas), null)
+})
+
+test('un combo por línea, en orden', () => {
+  assert.deepEqual(combosDelMensaje(msgDoble, combos, areas).map((c) => c.id), [1, 1])
+  assert.deepEqual(combosDelMensaje('lounge 1 y 2\nAna\npachamama\ncumple', combos, areas).map((c) => c.id), [2, 1])
+})
+
+test('dividir: cabal, sobra, no alcanza y sin precios', () => {
+  assert.deepEqual(dividirMonto(1960, [980, 980]), [980, 980])
+  assert.deepEqual(dividirMonto(2000, [980, 980]), [980, 1020])
+  assert.deepEqual(dividirMonto(1760, [980, 980]), [880, 880])
+  assert.deepEqual(dividirMonto(2280, [1300, 980]), [1300, 980])
+  assert.deepEqual(dividirMonto(1001, [0, 0]), [500, 501])
+  const p = dividirMonto(1777, [980, 980])
+  assert.equal(p[0] + p[1], 1777)
+})
+
+test('"pagado en parthium" elige la cuenta', () => {
+  const cs = [{ id: 1, nombre: 'PACHA SUNSET' }, { id: 2, nombre: 'PARTHIUM' }, { id: 3, nombre: 'MAMA' }]
+  assert.equal(cuentaDelTexto('lounge 8\nWaldo aliaga\nCombo gin\npagado en parthium', cs).id, 2)
+  assert.equal(cuentaDelTexto('pagó en pacha sunset', cs).id, 1)
+  assert.equal(cuentaDelTexto('pago en mama', cs).id, 3)
+  assert.equal(cuentaDelTexto('Ana\ncumple', cs), null)
+})

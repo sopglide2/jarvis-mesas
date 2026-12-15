@@ -277,3 +277,10 @@ test('Yape: el n° de transacción no es el número de cuenta (dos Yape distinto
   assert.equal(a.operacion, '1165000001')
   assert.equal(b.operacion, '1165000002')
 })
+
+test('cuenta reconocida por el nombre del titular (MAMA no muestra número)', () => {
+  const cs = [...cuentas.slice(0, 2), { ...cuentas[2], titular: ['Ana Maria Prueba'] }]
+  const r = leerComprobante('Transferencia exitosa\nMonto Bs 880\nDestinatario ANA MARIA PRUEBA\nNro. de operación 55512345', { cuentas: cs })
+  assert.equal(r.cuenta.nombre, 'MAMA')
+  assert.equal(r.monto, 880)
+})

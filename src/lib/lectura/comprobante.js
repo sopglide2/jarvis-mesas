@@ -125,6 +125,11 @@ function leerCuenta(lineas, texto, cuentas) {
       }
     }
   }
+  // Al final, por el nombre del titular (cuentas que no muestran número, como MAMA)
+  for (const c of cuentas) {
+    const nombre = (c.titular ?? []).find((n) => n && t.includes(normalizar(n)))
+    if (nombre) return { cuenta: c, leida: nombre }
+  }
   return { cuenta: null, leida: null }
 }
 

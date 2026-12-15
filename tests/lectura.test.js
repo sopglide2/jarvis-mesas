@@ -233,3 +233,67 @@ Bancarización: 1P40000002`
   assert.equal(r.pagador, 'LUIS PRUEBA DOS')
   assert.equal(r.banco_origen, 'BNB')
 })
+
+// ---------- Yape (BCP) ----------
+const yape = (monto, op) => `6
+
+¡Yapeaste!
+
+${monto}
+
+Pacha Bolivian Sunsets
+
+S 12 dic. 2026 (12:25 a.m.
+
+E PACHA BOLIVIAN SUNSETS
+
+DATOS DE LA TRANSACCIÓN
+
+Cuenta 20150000000307
+
+Destino Banco De Crédito De
+
+Bolivia
+
+Nro. de transacción ${op}
+
+Realizado por Juan Perez
+Lopez
+
+Con el respaldo del Y»BCP>`
+
+test('Yape: monto bajo "¡Yapeaste!" aunque el lector vea "8s 500"', () => {
+  const r = leerComprobante(yape('8s 500', '1111111111'), { cuentas })
+  assert.equal(r.monto, 500)
+  assert.equal(r.cuenta.nombre, 'PACHA SUNSET')
+  assert.equal(r.fecha, '2026-12-12T00:25:00-04:00')
+  assert.equal(r.pagador, 'Juan Perez')
+  assert.equal(leerComprobante(yape('Bs 1.300', '1'), { cuentas }).monto, 1300)
+})
+
+test('Yape: el n° de transacción no es el número de cuenta (dos Yape distintos no son repetidos)', () => {
+  const a = leerComprobante(yape('Bs 500', '1165000001'), { cuentas })
+  const b = leerComprobante(yape('Bs 480', '1165000002'), { cuentas })
+  assert.equal(a.operacion, '1165000001')
+  assert.equal(b.operacion, '1165000002')
+})
+
+test('cuenta reconocida por el nombre del titular (MAMA no muestra número)', () => {
+  const cs = [...cuentas.slice(0, 2), { ...cuentas[2], titular: ['Ana Maria Prueba'] }]
+  const r = leerComprobante('Transferencia exitosa\nMonto Bs 880\nDestinatario ANA MARIA PRUEBA\nNro. de operación 55512345', { cuentas: cs })
+  assert.equal(r.cuenta.nombre, 'MAMA')
+  assert.equal(r.monto, 880)
+})
+
+test('Yape: la cuenta sale del comprobante (PARTHIUM, MAMA por titular), no se asume PACHA SUNSET', () => {
+  const cs = [...cuentas.slice(0, 2), { ...cuentas[2], titular: ['Ana Maria Prueba'] }]
+  const aParthium = yape('Bs 980', '2222222222').replace(/Pacha Bolivian Sunsets|PACHA BOLIVIAN SUNSETS/g, 'Parthium Bolivia').replace('20150000000307', '20150000000306')
+  assert.equal(leerComprobante(aParthium, { cuentas: cs }).cuenta.nombre, 'PARTHIUM')
+  const aMama = yape('Bs 880', '3333333333').replace(/Pacha Bolivian Sunsets|PACHA BOLIVIAN SUNSETS/g, 'Ana Maria Prueba').replace('20150000000307', '40150000000999')
+  const r = leerComprobante(aMama, { cuentas: cs })
+  assert.equal(r.cuenta.nombre, 'MAMA')
+  assert.equal(r.monto, 880)
+  // Si quien paga es la titular de MAMA pero el destino es …307, es PACHA SUNSET
+  const pagaTitular = yape('Bs 500', '4444444444').replace('Juan Perez', 'Ana Maria Prueba')
+  assert.equal(leerComprobante(pagaTitular, { cuentas: cs }).cuenta.nombre, 'PACHA SUNSET')
+})

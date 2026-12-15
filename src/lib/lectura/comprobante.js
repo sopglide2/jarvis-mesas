@@ -20,7 +20,9 @@ const BANCOS = [
 // Etiquetas que suelen ir antes de cada dato (en texto normalizado)
 const ET_MONTO = /(?:la suma de(?: bs\.?)?|monto|importe|total|valor)(?: (?:transferido|debitado|enviado|pagado|de la transaccion|bs|bob))*/
 const ET_OPERACION = /(?:n(?:ro|umero|o|°|º)?\.? ?(?:de )?(?:transaccion|operacion|comprobante|tramite|referencia|bancarizacion)|codigo de (?:transaccion|operacion)|id de transaccion|transaccion|bancarizacion|referencia|comprobante)/
-const ET_PAGADOR = /(?:nombre del originante|originante|ordenante|remitente|titular de origen|titular origen|enviado por|pagador|^de(?= ?:))/
+const ET_PAGADOR = /(?:nombre del originante|originante|ordenante|remitente|titular de origen|titular origen|enviado por|realizado por|pagador|^de(?= ?:))/
+// Etiqueta de n° de transacción con número delante ("Nro. de transacción"), más segura que "transacción" sola
+const ET_OPERACION_N = /(?:n(?:ro|umero|o|°|º)?\.? ?(?:de )?(?:transaccion|operacion|comprobante|tramite|bancarizacion)|codigo de (?:transaccion|operacion)|id de transaccion)/
 const ET_DESTINO = /(?:cuenta destino|cuenta de destino|cuenta abono|cuenta beneficiario|a la cuenta|destinatario|beneficiario|para|cuenta)/
 
 /** Normaliza cada línea sin juntar las líneas. */
@@ -52,6 +54,12 @@ function leerMontoDe(lineas, texto) {
   const conMoneda = (s) => /\d/.test(s) && leerMonto(s.match(/[\d][\d.,\s]*/)?.[0]) != null
   const v = valorTras(lineas, ET_MONTO, conMoneda)
   if (v) return leerMonto(v.match(/\d[\d.,]*(?:\s\d{3})*/)[0])
+  // Yape: "¡Yapeaste!" y debajo "Bs 500" (el lector a veces ve "8s 500")
+  const iYape = lineas.findIndex((l) => /yapeaste/i.test(l))
+  if (iYape >= 0) {
+    const l = lineas.slice(iYape + 1, iYape + 3).find((x) => /^\W*(?:bs|8s|b5|bS)?\.?\s*\d[\d.,]*\s*$/i.test(x))
+    if (l) return leerMonto(l.match(/(\d[\d.,]*)\s*$/)[1])
+  }
   // Si no hay etiqueta: la cifra que va junto a "Bs" o "BOB"
   const m = texto.match(/(?:bs\.?|bob)[\s:]*([\d][\d.,]*)/i) || texto.match(/([\d][\d.,]*)\s*(?:bs\.?|bob)\b/i)
   return m ? leerMonto(m[1]) : null
@@ -59,7 +67,9 @@ function leerMontoDe(lineas, texto) {
 
 function leerOperacion(lineas) {
   const esFecha = /\d{1,2}[/.]\d{1,2}[/.]\d{2,4}|\d{1,2}:\d{2}/
-  const v = valorTras(lineas, ET_OPERACION, (s) => !esFecha.test(s) && /\d{4,}/.test(s.replace(/[\s-]/g, '')))
+  // Nunca tomar el número de cuenta (Yape pone "Cuenta 2015…" debajo de "Datos de la transacción")
+  const valido = (s) => !esFecha.test(s) && !/cuenta|destino/i.test(s) && /\d{4,}/.test(s.replace(/[\s-]/g, ''))
+  const v = valorTras(lineas, ET_OPERACION_N, valido) ?? valorTras(lineas, ET_OPERACION, valido)
   if (!v) return null
   const m = v.match(/[A-Za-z0-9][A-Za-z0-9\-\s]{3,}[A-Za-z0-9]/)
   return m ? m[0].replace(/\s+/g, '') : null
@@ -114,6 +124,11 @@ function leerCuenta(lineas, texto, cuentas) {
         }
       }
     }
+  }
+  // Al final, por el nombre del titular (cuentas que no muestran número, como MAMA)
+  for (const c of cuentas) {
+    const nombre = (c.titular ?? []).find((n) => n && t.includes(normalizar(n)))
+    if (nombre) return { cuenta: c, leida: nombre }
   }
   return { cuenta: null, leida: null }
 }

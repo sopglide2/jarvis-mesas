@@ -16,7 +16,7 @@ export default function useDatosNoche(noche) {
     Promise.all([
       supabase.from('areas').select('*').eq('activa', true).order('orden'),
       supabase.from('combos').select('*').eq('activo', true).order('precio', { ascending: false }),
-      supabase.from('cuentas').select('id, nombre, banco, terminacion, es_principal, es_mama').eq('activa', true),
+      supabase.from('cuentas').select('id, nombre, banco, terminacion, es_principal, es_mama, titular').eq('activa', true),
     ]).then(([a, c, k]) => {
       if (cancelado) return
       const fallo = a.error || c.error || k.error

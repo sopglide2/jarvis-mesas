@@ -20,11 +20,47 @@ const leidos = new WeakMap()
 
 const esArchivo = (f) => f && (f.type?.startsWith('image/') || f.type === 'application/pdf')
 
+// Safari a veces entrega la foto sin tipo: se le pone el que dice el portapapeles
+function conTipo(f, tipo) {
+  if (!f || f.type || !tipo) return f
+  return new File([f], f.name || `foto.${tipo.split('/')[1] || 'png'}`, { type: tipo })
+}
+
+// Fotos que vienen dentro del HTML pegado (<img src="data:...">)
+function fotosDelHtml(html) {
+  const out = []
+  for (const [, src] of html.matchAll(/<img[^>]+src="(data:image\/[^"]+)"/gi)) {
+    const [cab, datos] = src.split(',')
+    const tipo = cab.slice(5).split(';')[0]
+    try {
+      const bin = atob(datos)
+      const bytes = Uint8Array.from(bin, (ch) => ch.charCodeAt(0))
+      out.push(new File([bytes], `foto.${tipo.split('/')[1]}`, { type: tipo }))
+    } catch { /* no es una foto válida */ }
+  }
+  return out
+}
+
 /** Archivos y texto que vienen en un pegado o al soltar algo arrastrado. */
 function deTransferencia(dt) {
-  const archivos = [...(dt?.items ?? [])].filter((i) => i.kind === 'file').map((i) => i.getAsFile()).filter(esArchivo)
+  const archivos = [...(dt?.items ?? [])].filter((i) => i.kind === 'file').map((i) => conTipo(i.getAsFile(), i.type)).filter(esArchivo)
   if (!archivos.length) archivos.push(...[...(dt?.files ?? [])].filter(esArchivo))
+  if (!archivos.length) archivos.push(...fotosDelHtml(dt?.getData?.('text/html') ?? ''))
   return { archivos, texto: dt?.getData?.('text/plain') ?? '' }
+}
+
+/** Lee la foto del portapapeles con el botón (en el iPad sale "Pegar"). */
+export async function fotosDelPortapapeles() {
+  if (!navigator.clipboard?.read) return []
+  const items = await navigator.clipboard.read()
+  const out = []
+  for (const it of items) {
+    const tipo = it.types.find((t) => t.startsWith('image/') || t === 'application/pdf')
+    if (!tipo) continue
+    const blob = await it.getType(tipo)
+    out.push(new File([blob], `foto.${tipo.split('/')[1]}`, { type: tipo }))
+  }
+  return out
 }
 
 async function leerArchivo(archivo, cuentas) {
@@ -88,6 +124,17 @@ function FilaMesa({ area, m, valor, alCambiar, resumen, cuentas }) {
       texto: texto ? `${v.texto}${v.texto && !v.texto.endsWith('\n') ? '\n' : ''}${texto}` : v.texto,
       archivos: [...v.archivos, ...archivos],
     }))
+  const [aviso, setAviso] = useState('')
+  const pegarFoto = async () => {
+    setAviso('')
+    try {
+      const archivos = await fotosDelPortapapeles()
+      if (archivos.length) agregar({ archivos })
+      else setAviso('No hay foto copiada. En WhatsApp copia solo la foto.')
+    } catch {
+      setAviso('No se pudo pegar. Mantén presionada la caja y toca Pegar.')
+    }
+  }
 
   if (m.estado === 'vendido') {
     return (
@@ -160,6 +207,10 @@ function FilaMesa({ area, m, valor, alCambiar, resumen, cuentas }) {
                 {resumen.cuenta && <span className="basis-full text-xs text-mute">→ {resumen.cuenta}</span>}
               </div>
             )}
+            {!valor?.archivos?.length && (
+              <Button variant="ghost" className="mt-2 w-full text-[14px]" onClick={pegarFoto}>Pegar foto</Button>
+            )}
+            {aviso && <p className="mt-1 px-1 text-xs text-warn">{aviso}</p>}
             {!valor?.archivos?.length && (
               <div className="mt-2">
                 <p className="px-1 text-xs text-mute">Sin comprobante · pagó completo en</p>

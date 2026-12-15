@@ -297,3 +297,16 @@ test('Yape: la cuenta sale del comprobante (PARTHIUM, MAMA por titular), no se a
   const pagaTitular = yape('Bs 500', '4444444444').replace('Juan Perez', 'Ana Maria Prueba')
   assert.equal(leerComprobante(pagaTitular, { cuentas: cs }).cuenta.nombre, 'PACHA SUNSET')
 })
+
+test('Pachamama 1000 y Pachamama Cumpleañero 1300; Gin', () => {
+  const cs = [
+    { id: 1, nombre: 'Cumpleañero', precio: 980 }, { id: 2, nombre: 'Pachamama Cumpleañero', precio: 1300, es_pachamama: true },
+    { id: 9, nombre: 'Pachamama', precio: 1000, es_pachamama: true }, { id: 10, nombre: 'Gin', precio: 400 },
+  ]
+  const c = (t) => leerMensaje(`pacha 1\nAna\n${t}`, { areas, combos: cs }).combo?.id
+  assert.equal(c('pachamama'), 9)
+  assert.equal(c('Pachamama cumpleañero'), 2)
+  assert.equal(c('pachamama cumple'), 2)
+  assert.equal(c('cumple'), 1)
+  assert.equal(c('Combo gin'), 10)
+})

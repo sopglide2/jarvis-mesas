@@ -13,6 +13,12 @@ const ALIAS_COMBO = {
   'cumpleanero jagger': 'Cumpleañero Jager',
   jagger: 'Jager',
   'pacha mama': 'Pachamama',
+  'pacha mama cumple': 'Pachamama Cumpleañero',
+  'pacha mama cumpleanero': 'Pachamama Cumpleañero',
+  'pachamama cumple': 'Pachamama Cumpleañero',
+  'pachamama cumpleanos': 'Pachamama Cumpleañero',
+  'cumple pachamama': 'Pachamama Cumpleañero',
+  'cumpleanero pachamama': 'Pachamama Cumpleañero',
 }
 
 // Quita el encabezado que agrega WhatsApp al copiar: "[13/12/26, 22:15] Ana: "

@@ -171,6 +171,11 @@ function FilaMesa({ area, m, valor, alCambiar, resumen, cuentas }) {
                 </div>
               </div>
             )}
+            {resumen?.pideMonto && (
+              <input type="number" inputMode="decimal" min={0} placeholder="Bs. pagado" aria-label="Monto pagado"
+                value={valor?.montoManual ?? ''} onChange={(e) => { const montoManual = e.target.value; alCambiar((x) => ({ ...x, montoManual })) }}
+                className="tabular mt-2 h-11 w-full rounded-xl border border-line bg-night/60 px-3 text-[16px] outline-none focus:border-gold" />
+            )}
             {valor?.archivos?.length > 0 && (resumen?.pideCuenta || valor?.cuentaFoto != null) && (
               <div className="mt-2 grid grid-cols-3 gap-2">
                 {cuentas.map((c) => (
@@ -288,7 +293,9 @@ export default function CargarMesas({ noche, areas, combos, cuentas, combosPorId
     // Sin comprobante: "pagó completo" en esa cuenta, por lo que falta del combo
     if (cuenta) {
       const { falta } = evaluarPago({ monto: 0, combo: mesa.combo, pagosPrevios: previos, combosPorId })
-      return [{ clave, mesa, otra, previos, mensaje: v.texto, cuentaId: cuenta.id, recibos: [sinComprobante(falta, cuenta)] }]
+      // Combo que no está en la lista: vale el monto escrito en la mesa
+      const monto = mesa.combo ? falta : Number(v.montoManual) || 0
+      return [{ clave, mesa, otra, previos, mensaje: v.texto, cuentaId: cuenta.id, pideMonto: !mesa.combo, recibos: [sinComprobante(monto, cuenta)] }]
     }
     return [{ clave, mesa, otra, recibos: leido, previos, mensaje: v.texto }]
   }
@@ -302,9 +309,9 @@ export default function CargarMesas({ noche, areas, combos, cuentas, combosPorId
     const r = resumir({ mesa: a.mesa, rev, recibos: a.recibos, tipoMenor: lote[a.grupo ?? a.clave]?.tipoMenor, sinFoto: !a.recibos.length })
     if (a.recibos.length && !a.recibos[0].archivo) {
       r.cuenta = `${r.cuenta} · sin comprobante`
-      if (!a.mesa.combo) Object.assign(r, { tono: 'warn', texto: 'Falta el combo' })
+      if (!a.mesa.combo && !(a.recibos[0].monto > 0)) Object.assign(r, { tono: 'warn', texto: '¿Cuánto pagó?' })
     }
-    return { ...r, cuentaId: a.cuentaId, rev }
+    return { ...r, cuentaId: a.cuentaId, pideMonto: a.pideMonto, rev }
   }
   const resumenes = {}
   for (const a of armadas.filter((x) => !x.grupo)) resumenes[a.clave] = resumenDe(a)

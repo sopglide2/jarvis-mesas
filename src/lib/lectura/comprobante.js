@@ -57,12 +57,28 @@ function leerMontoDe(lineas, texto) {
   // Yape: "¡Yapeaste!" y debajo "Bs 500" (el lector a veces ve "8s 500")
   const iYape = lineas.findIndex((l) => /yapeaste/i.test(l))
   if (iYape >= 0) {
-    const l = lineas.slice(iYape + 1, iYape + 3).find((x) => /^\W*(?:bs|8s|b5|bS)?\.?\s*\d[\d.,]*\s*$/i.test(x))
-    if (l) return leerMonto(l.match(/(\d[\d.,]*)\s*$/)[1])
+    for (const x of lineas.slice(iYape + 1, iYape + 3)) {
+      const v = montoYape(x)
+      if (v != null) return v
+    }
   }
   // Si no hay etiqueta: la cifra que va junto a "Bs" o "BOB"
   const m = texto.match(/(?:bs\.?|bob)[\s:]*([\d][\d.,]*)/i) || texto.match(/([\d][\d.,]*)\s*(?:bs\.?|bob)\b/i)
   return m ? leerMonto(m[1]) : null
+}
+
+// Línea del monto de Yape. El "Bs" va pegado a la cifra y el lector lo ve
+// como "8s", "8", "5"…: "8200" es Bs 200 y "5980" es Bs 980.
+export function montoYape(linea) {
+  const t = linea.replace(/[^\dA-Za-z$.,\s]/g, '').trim()
+  let m = t.match(/^(?:bs|8s|b5|bS|85|[b8536s$])\.?\s+(\d[\d.,]*)$/i) || t.match(/^(?:bs|8s|b5)\.?(\d[\d.,]*)$/i)
+  if (m) return leerMonto(m[1])
+  m = t.match(/^[b$]?(\d[\d.,]*)$/i)
+  if (!m) return null
+  let d = m[1]
+  const entero = d.replace(/[.,]\d{2}$/, '').replace(/[.,]/g, '')
+  if (entero.length >= 4 && /^[35689]/.test(d) && !/^[35689][.,]/.test(d) && d[1] !== '0') d = d.slice(1)
+  return leerMonto(d)
 }
 
 function leerOperacion(lineas) {

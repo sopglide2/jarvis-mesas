@@ -310,3 +310,24 @@ test('Pachamama 1000 y Pachamama Cumpleañero 1300; Gin', () => {
   assert.equal(c('cumple'), 1)
   assert.equal(c('Combo gin'), 10)
 })
+
+test('Yape: el "Bs" pegado a la cifra no se suma al monto', async () => {
+  const { montoYape } = await import('../src/lib/lectura/comprobante.js')
+  assert.equal(montoYape('8200'), 200)
+  assert.equal(montoYape('5980'), 980)
+  assert.equal(montoYape('8s 500'), 500)
+  assert.equal(montoYape('Bs 500'), 500)
+  assert.equal(montoYape('Bs1300'), 1300)
+  assert.equal(montoYape('81300'), 1300)
+  assert.equal(montoYape('51.300'), 1300)
+  assert.equal(montoYape('1300'), 1300)
+  assert.equal(montoYape('880'), 880)
+  assert.equal(montoYape('Pacha Bolivian Sunsets'), null)
+})
+
+test('Yape: lectura completa con el Bs pegado', () => {
+  const t = '¡Yapeaste!\n\n8200\n\nPacha Bolivian Sunsets\n12 dic. 2026 09:48 a. m.\nDATOS DE LA TRANSACCIÓN\nCuenta 20151500000307\nNro. de transacción 1100000001\nRealizado por Cliente Prueba'
+  const r = leerComprobante(t, { cuentas: [{ id: 1, nombre: 'PACHA SUNSET', terminacion: '307', es_principal: true, titular: [] }] })
+  assert.equal(r.monto, 200)
+  assert.equal(r.operacion, '1100000001')
+})

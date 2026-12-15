@@ -3,6 +3,7 @@ import { asset } from '@/lib/asset'
 import { gsap, useGSAP, prefersReducedMotion } from '@/lib/gsap'
 import { cn } from '@/lib/cn'
 import { bs } from '@/lib/formato'
+import { Button } from '@/components/ui'
 
 const IMG = { Pacha: 'pacha', Lounge: 'lounge', Parrales: 'parrales' }
 const imgDe = (nombre) => asset(`img/${IMG[nombre] ?? 'cholet'}.webp`)
@@ -30,7 +31,7 @@ function Mesa({ m, activa, onClick }) {
   )
 }
 
-function Detalle({ area, m }) {
+function Detalle({ area, m, onEditar }) {
   const ref = useRef(null)
   useGSAP(() => {
     if (prefersReducedMotion()) return
@@ -54,12 +55,15 @@ function Detalle({ area, m }) {
           {m.comision > 0 && (<><dt className="text-mute">Comisión</dt><dd className="tabular text-right">{bs(m.comision)}</dd></>)}
         </dl>
       )}
+      {m.estado !== 'libre' && onEditar && (
+        <Button variant="ghost" className="mt-3 w-full" onClick={() => onEditar(area, m.numero)}>Editar</Button>
+      )}
     </div>
   )
 }
 
 /** Mapa de mesas de la noche: cada área con sus mesas vendidas, a medio pagar y libres. */
-export default function MapaMesas({ mapa }) {
+export default function MapaMesas({ mapa, onEditar }) {
   const [sel, setSel] = useState(null) // { areaId, numero }
 
   return (
@@ -89,7 +93,7 @@ export default function MapaMesas({ mapa }) {
                 />
               ))}
             </div>
-            {elegida && <Detalle area={area} m={elegida} />}
+            {elegida && <Detalle area={area} m={elegida} onEditar={onEditar} />}
           </section>
         )
       })}

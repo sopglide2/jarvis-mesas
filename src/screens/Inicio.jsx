@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import Header from '@/components/layout/Header.jsx'
 import CargarMesas from '@/screens/CargarMesas.jsx'
+import EditarMesa from '@/screens/EditarMesa.jsx'
 import { CountUp, Reveal, ShinyText, SplitText, SpotlightCard } from '@/components/ui'
 import useDatosNoche from '@/hooks/useDatosNoche'
 import { reporteNoche, totalesNoche } from '@/lib/calculos'
@@ -17,6 +18,7 @@ const moverSemana = (iso, dias) => {
 export default function Inicio() {
   const [noche, setNoche] = useState(proximoSabado)
   const [nuevo, setNuevo] = useState(false)
+  const [editando, setEditando] = useState(null) // { area, numero }
   const [lote, setLote] = useState({}) // lo pegado en cada mesa; se mantiene al cerrar
   const { areas, combos, cuentas, combosPorId, pagos, estado, error } = useDatosNoche(noche)
   const t = useMemo(() => totalesNoche(pagos, combosPorId), [pagos, combosPorId])
@@ -94,7 +96,7 @@ export default function Inicio() {
             </ul>
           </div>
           <p className="mt-1 text-sm text-mute">Toca una mesa para ver quién la compró y cuánto pagó.</p>
-          <div className="mt-5"><MapaMesas mapa={r.mapa} /></div>
+          <div className="mt-5"><MapaMesas mapa={r.mapa} onEditar={(area, numero) => setEditando({ area, numero })} /></div>
         </section>
 
         <section className="mt-14">
@@ -103,6 +105,17 @@ export default function Inicio() {
           <div className="mt-5"><Reporte r={r} noche={noche} porCobrar={t.porCobrar} /></div>
         </section>
       </main>
+      {editando && (
+        <EditarMesa
+          area={editando.area}
+          numero={editando.numero}
+          pagos={pagos.filter((p) => p.area_id === editando.area.id && p.mesa === editando.numero)}
+          areas={areas}
+          combos={combos}
+          cuentas={cuentas}
+          alCerrar={() => setEditando(null)}
+        />
+      )}
     </>
   )
 }

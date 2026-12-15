@@ -130,3 +130,15 @@ test('reporte: reproduce el cuadre real del 06-12-25 y el saldo de cada cuenta',
   const final = Object.fromEntries(r.saldos.map((s) => [s.cuenta.nombre, s.final]))
   assert.deepEqual(final, { 'PACHA SUNSET': 19620, PARTHIUM: 650, MAMA: 2400 - 1200 + 3900 })
 })
+
+test('mapa: la mesa dice a qué cuenta entró cada pago', () => {
+  const areas = [{ id: 1, nombre: 'Pacha', mesas: 2 }]
+  const cuentas = [{ id: 1, nombre: 'PACHA SUNSET', es_principal: true }, { id: 2, nombre: 'PARTHIUM' }]
+  const combosPorId = new Map([[1, { id: 1, nombre: 'Jager', precio: 700 }]])
+  const pagos = [
+    { area_id: 1, mesa: 1, combo_id: 1, precio_combo: 700, monto: 500, cuenta_id: 1, cierre: 'parcial', comision: 0 },
+    { area_id: 1, mesa: 1, combo_id: 1, precio_combo: 700, monto: 200, cuenta_id: 2, cierre: 'completo', comision: 0 },
+  ]
+  const r = reporteNoche(pagos, { areas, cuentas, combosPorId })
+  assert.deepEqual(r.mapa[0].mesas[0].cuentas, [{ nombre: 'PACHA SUNSET', monto: 500 }, { nombre: 'PARTHIUM', monto: 200 }])
+})

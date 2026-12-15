@@ -106,6 +106,17 @@ export function reporteNoche(pagos, { areas = [], cuentas = [], combosPorId = ne
   const principal = cuentas.find((x) => x.es_principal) ?? null
   const mama = cuentas.find((x) => x.es_mama) ?? null
 
+  // Cuánto entró a cada cuenta en una mesa
+  const nombreCuenta = new Map(cuentas.map((x) => [x.id, x.nombre]))
+  const porCuenta = (lista) => {
+    const t = new Map()
+    for (const p of lista) {
+      const n = nombreCuenta.get(p.cuenta_id) ?? 'Sin cuenta'
+      t.set(n, (t.get(n) ?? 0) + Math.round(Number(p.monto || 0) * 100))
+    }
+    return [...t].map(([nombre, c]) => ({ nombre, monto: c / 100 }))
+  }
+
   // Mapa de mesas por área
   const mapa = areas.map((a) => {
     const propias = [...mesas.values()].filter((m) => m.area_id === a.id)
@@ -122,6 +133,7 @@ export function reporteNoche(pagos, { areas = [], cuentas = [], combosPorId = ne
         falta: m.falta,
         comision: m.comision,
         pagos: m.pagos.length,
+        cuentas: porCuenta(m.pagos),
       }
     })
     return { area: a, mesas: lista, vendidas: propias.length, completas: propias.filter((m) => m.completo).length }

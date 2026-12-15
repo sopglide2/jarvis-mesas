@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { Fragment, useRef, useState } from 'react'
 import { asset } from '@/lib/asset'
 import { gsap, useGSAP, prefersReducedMotion } from '@/lib/gsap'
 import { cn } from '@/lib/cn'
@@ -53,6 +53,9 @@ function Detalle({ area, m, onEditar }) {
           <dt className="text-mute">Pagado</dt>
           <dd className="tabular text-right">{bs(m.pagado)}{m.pagos > 1 && <span className="text-mute"> en {m.pagos} pagos</span>}</dd>
           {m.comision > 0 && (<><dt className="text-mute">Comisión</dt><dd className="tabular text-right">{bs(m.comision)}</dd></>)}
+          {m.cuentas?.map((x) => (
+            <Fragment key={x.nombre}><dt className="text-mute">Cuenta</dt><dd className="truncate text-right"><span className="font-medium text-gold">{x.nombre}</span>{m.cuentas.length > 1 && <span className="tabular text-mute"> · {bs(x.monto)}</span>}</dd></Fragment>
+          ))}
         </dl>
       )}
       {m.estado !== 'libre' && onEditar && (

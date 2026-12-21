@@ -481,3 +481,55 @@ test('líneas con letra muy grande se releen achicadas', async () => {
   assert.deepEqual(pedidos, [0.42]) // solo la línea grande, achicada a 45px
   assert.equal(leerComprobante(t, { cuentas }).monto, 800)
 })
+
+// ---------- Cuenta destino: nunca la de quien paga ----------
+test('BCP: si la cuenta de quien paga termina en 307, no se toma como PACHA SUNSET', () => {
+  const t = `Monto
+Bs. 500.00
+A la cuenta
+20100000000306
+A nombre de
+PARTHIUM PRUEBA
+De la cuenta
+201-00000000-3-07
+A nombre de
+Ana Perez
+Número de transacción
+410200000000000`
+  // Antes que nada: el destino es PARTHIUM (…306) aunque el origen termine en 307
+  assert.equal(leerComprobante(t, { cuentas }).cuenta.nombre, 'PARTHIUM')
+  // Y si el destino no es ninguna cuenta nuestra, queda sin cuenta (se pregunta)
+  const otro = t.replace('20100000000306', '30100000000999').replace('PARTHIUM PRUEBA', 'OTRO NEGOCIO')
+  assert.equal(leerComprobante(otro, { cuentas }).cuenta, null)
+})
+
+test('cuenta de origen en bloque ("Cuenta origen" / "De" + líneas debajo) no cuenta como destino', () => {
+  const bisa = `Monto a transferir:
+Bs 350.00
+Cuenta origen
+Caja de ahorro
+(Alias)
+1000000307 | Multi-BISA Ahorro
+Para
+OTRO NEGOCIO
+30100000000999`
+  assert.equal(leerComprobante(bisa, { cuentas }).cuenta, null)
+  const altoke = `¡Pago realizado!
+Bs 30.00
+Para
+PACHA BOLIVIAN SUNSETS
+2010*****00307
+De
+ANA PEREZ
+2758******0-306
+Banco Solidario S.A.`
+  assert.equal(leerComprobante(altoke, { cuentas }).cuenta.nombre, 'PACHA SUNSET')
+})
+
+test('BNB: "Se debitó de su caja de ahorro" es origen', () => {
+  const t = `Se debitó de su caja de ahorro: 650****306
+Nombre del destinatario: PACHA BOLIVIAN SUNSETS
+Se acreditó a la cuenta: 201********307
+La suma de Bs.: 880`
+  assert.equal(leerComprobante(t, { cuentas }).cuenta.nombre, 'PACHA SUNSET')
+})

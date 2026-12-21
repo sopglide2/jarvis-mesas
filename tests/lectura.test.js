@@ -357,3 +357,96 @@ test('letras finas reales (1, punto) no se borran', () => {
   const bloques = [{ paragraphs: [{ lines: [{ words: [palabra([['1', 100, 108], ['.', 112, 116], ['3', 120, 140], ['0', 144, 164], ['0', 168, 188]])] }] }] }]
   assert.equal(textoSinFantasmas(bloques), '1.300')
 })
+
+// ---------- Todos los bancos (texto tal como lo da el lector; nombres y cuentas inventados) ----------
+const leer = (t) => leerComprobante(t, { cuentas })
+
+test('Yape: "¡Yapest!" y "Bs 1 000" (miles separados) es 1000, no 1', () => {
+  const r = leer(`¡Yapest!
+Bs 1 000
+I
+Pacha Bolivian Sunsets
+E 18 dic. 2026 O 11:00 p.m.
+DATOS DE LA TRANSACCIÓN
+Cuenta 20100000000307
+Destino Banco De Crédito
+De Bolivia
+Nro. de transacción 1181800000
+Realizado por Ana Pérez`)
+  assert.equal(r.monto, 1000)
+  assert.equal(r.cuenta.nombre, 'PACHA SUNSET')
+  assert.equal(r.operacion, '1181800000')
+})
+
+test('Altoke (BancoSol): "ss 30.00" es Bs 30 y la transacción va completa', () => {
+  const r = leer(`¡Pago realizado!
+ss 30.00
+Para
+PACHA BOLIVIAN SUNSETS
+2010*****00307
+Banco de Crédito de Bolivia
+De
+ANA PEREZ
+2758******0-001
+Banco Solidario S.A.
+Realizado en
+21/11/2026 - 00:29
+Transacción 20112026/295/398/106/4536
+altoke`)
+  assert.equal(r.monto, 30)
+  assert.equal(r.operacion, '201120262953981064536')
+  assert.equal(r.banco_origen, 'BancoSol')
+  assert.equal(r.fecha, '2026-11-21T00:29:00-04:00')
+})
+
+test('Mercantil: "Código" es el n° de transacción y el banco es Mercantil (no el destino)', () => {
+  const r = leer(`Mercantil Santa Cruz
+¡rnsferencia exitosa!
+15 de Diciembre, 2026
+19:07:44
+Bs 600.00
+CUENTA DESTINO
+PACHA BOLIVIAN SUNSETS
+Cl / NIT 123456
+BANCO DE CREDITO DE BOLIVIA
+20100000000307
+CUENTA DE ORIGEN
+ANA PEREZ
+1000000000
+Código 1003202612150000000`)
+  assert.equal(r.monto, 600)
+  assert.equal(r.operacion, '1003202612150000000')
+  assert.equal(r.banco_origen, 'Mercantil Santa Cruz')
+  assert.equal(r.pagador, 'ANA PEREZ')
+})
+
+test('BISA foto de pantalla: "1 5/12/2026" es el 15 y "Bs350.00" es 350', () => {
+  const r = leer(`Tu pago e realizó correctamente
+. Fechade creación: 1 5/12/2026 22:37:59 í
+Númro de transacción: 59727500000
+Númro de operación e-BISA: 156400000
+Monto a transferir:
+— Bs350.00
+Para
+PACHA BOLIVIAN SUNSETS
+CI/NIT: 123456
+201000000307
+Banco Creito`)
+  assert.equal(r.monto, 350)
+  assert.equal(r.fecha, '2026-12-15T22:37:00-04:00')
+  assert.equal(r.operacion, '59727500000')
+  assert.equal(r.cuenta.nombre, 'PACHA SUNSET')
+})
+
+test('umbral adaptativo: lee letra oscura sobre fondo con sombra', async () => {
+  const { umbralAdaptativo } = await import('../src/lib/lectura/umbral.js')
+  // Fondo que va de 230 (claro) a 120 (sombra) y una "letra" 80 más oscura que su fondo
+  const w = 60, h = 20
+  const g = new Uint8Array(w * h)
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) g[y * w + x] = 230 - x * 1.8 - (x % 10 < 2 ? 80 : 0)
+  const bn = umbralAdaptativo(g, w, h, { radio: 6 })
+  assert.equal(bn[10 * w + 50], 0) // letra en la sombra: tinta
+  assert.equal(bn[10 * w + 55], 255) // fondo en la sombra: blanco
+  assert.equal(bn[10 * w + 0], 0)
+  assert.equal(bn[10 * w + 5], 255)
+})

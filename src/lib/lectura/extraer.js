@@ -5,6 +5,7 @@
 // Las librerías se cargan solo cuando hacen falta, para que la app abra rápido.
 
 import { textoSinFantasmas } from './fantasmas.js'
+import { umbralAdaptativo } from './umbral.js'
 
 const esPdf = (archivo) => archivo.type === 'application/pdf' || /\.pdf$/i.test(archivo.name)
 
@@ -51,7 +52,7 @@ async function imagenDePdf(pdf) {
  * oscurece el texto de color claro (por ejemplo las etiquetas verdes del BNB,
  * que sin esto no se leen). Si el comprobante es oscuro, lo invierte.
  */
-async function prepararImagen(origen) {
+async function prepararImagen(origen, adaptativo) {
   const img = origen instanceof HTMLCanvasElement ? origen : await createImageBitmap(origen)
   const escala = img.width < 1400 ? 2 : 1
   const canvas = document.createElement('canvas')
@@ -64,18 +65,19 @@ async function prepararImagen(origen) {
   let suma = 0
   for (let i = 0; i < px.length; i += 4) suma += 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]
   const oscuro = suma / (px.length / 4) < 110
+  const gris = new Uint8Array(px.length / 4)
   for (let i = 0; i < px.length; i += 4) {
-    let l = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]
-    if (oscuro) l = 255 - l
-    const v = l < 190 ? 0 : 255
-    px[i] = px[i + 1] = px[i + 2] = v
+    const l = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]
+    gris[i / 4] = oscuro ? 255 - l : l
   }
+  const bn = adaptativo ? umbralAdaptativo(gris, canvas.width, canvas.height) : gris.map((l) => (l < 190 ? 0 : 255))
+  for (let i = 0; i < px.length; i += 4) px[i] = px[i + 1] = px[i + 2] = bn[i / 4]
   ctx.putImageData(datos, 0, 0)
   return canvas
 }
 
 let workerOcr = null
-async function ocr(imagen, alAvanzar) {
+async function ocr(imagen, alAvanzar, adaptativo) {
   const { createWorker } = await import('tesseract.js')
   if (!workerOcr) {
     workerOcr = createWorker('spa', 1, {
@@ -83,16 +85,17 @@ async function ocr(imagen, alAvanzar) {
     })
   }
   const w = await workerOcr
-  const { data } = await w.recognize(await prepararImagen(imagen), {}, { text: true, blocks: true })
+  const { data } = await w.recognize(await prepararImagen(imagen, adaptativo), {}, { text: true, blocks: true })
   return data.blocks?.length ? textoSinFantasmas(data.blocks) : data.text
 }
 
 /**
  * @param {File} archivo  PDF o imagen del comprobante
  * @param {(paso: string, progreso?: number) => void} alAvanzar
+ * @param {{ adaptativo?: boolean }} op  adaptativo: segunda pasada para fotos con sombras
  * @returns {Promise<{ texto: string, metodo: 'pdf' | 'ocr' }>}
  */
-export async function extraerTexto(archivo, alAvanzar = () => {}) {
+export async function extraerTexto(archivo, alAvanzar = () => {}, { adaptativo = false } = {}) {
   if (esPdf(archivo)) {
     alAvanzar('Abriendo el PDF…')
     const pdf = await cargarPdf(archivo)
@@ -100,8 +103,8 @@ export async function extraerTexto(archivo, alAvanzar = () => {}) {
     if (texto.replace(/\s/g, '').length >= 20) return { texto, metodo: 'pdf' }
     alAvanzar('El PDF es una imagen, leyéndolo…')
     const canvas = await imagenDePdf(pdf)
-    return { texto: await ocr(canvas, (p) => alAvanzar('Leyendo el comprobante…', p)), metodo: 'ocr' }
+    return { texto: await ocr(canvas, (p) => alAvanzar('Leyendo el comprobante…', p), adaptativo), metodo: 'ocr' }
   }
   alAvanzar('Leyendo la foto…')
-  return { texto: await ocr(archivo, (p) => alAvanzar('Leyendo la foto…', p)), metodo: 'ocr' }
+  return { texto: await ocr(archivo, (p) => alAvanzar('Leyendo la foto…', p), adaptativo), metodo: 'ocr' }
 }

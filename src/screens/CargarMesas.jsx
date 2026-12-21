@@ -28,8 +28,14 @@ function deTransferencia(dt) {
 }
 
 async function leerArchivo(archivo, cuentas) {
-  const { texto } = await extraerTexto(archivo)
-  const c = leerComprobante(texto, { cuentas })
+  const { texto, metodo } = await extraerTexto(archivo)
+  let c = leerComprobante(texto, { cuentas })
+  // Foto con sombras o luz desigual: si falta el monto o la cuenta, otra pasada
+  // comparando cada punto con su alrededor, y se queda con la que leyó más.
+  if (metodo === 'ocr' && (c.faltan.includes('monto') || c.faltan.includes('cuenta'))) {
+    const otra = leerComprobante((await extraerTexto(archivo, undefined, { adaptativo: true })).texto, { cuentas })
+    if (otra.faltan.length < c.faltan.length) c = otra
+  }
   return {
     monto: c?.monto ?? '', cuenta: c?.cuenta ?? null, cuenta_leida: c?.cuenta_leida ?? null,
     fecha: c?.fecha ?? null, operacion: c?.operacion ?? '', pagador: c?.pagador ?? '', banco_origen: c?.banco_origen ?? '',

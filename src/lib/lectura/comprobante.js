@@ -8,7 +8,7 @@ const BANCOS = [
   ['Banco Unión', /banco union|\bunion\b/],
   ['Mercantil Santa Cruz', /mercantil/],
   ['Banco Ganadero', /ganadero/],
-  ['BancoSol', /bancosol|banco sol\b/],
+  ['BancoSol', /bancosol|banco sol\b|banco solidario|\baltoke\b/],
   ['Banco Económico', /economico/],
   ['Banco Fassil', /fassil/],
   ['Banco FIE', /\bfie\b/],
@@ -19,8 +19,8 @@ const BANCOS = [
 
 // Etiquetas que suelen ir antes de cada dato (en texto normalizado)
 const ET_MONTO = /(?:la suma de(?: bs\.?)?|monto|importe|total|valor)(?: (?:transferido|debitado|enviado|pagado|de la transaccion|bs|bob))*/
-const ET_OPERACION = /(?:n(?:ro|umero|o|°|º)?\.? ?(?:de )?(?:transaccion|operacion|comprobante|tramite|referencia|bancarizacion)|codigo de (?:transaccion|operacion)|id de transaccion|transaccion|bancarizacion|referencia|comprobante)/
-const ET_PAGADOR = /(?:nombre del originante|originante|ordenante|remitente|titular de origen|titular origen|enviado por|realizado por|pagador|^de(?= ?:))/
+const ET_OPERACION = /(?:n(?:ro|umero|o|°|º)?\.? ?(?:de )?(?:transaccion|operacion|comprobante|tramite|referencia|bancarizacion)|codigo de (?:transaccion|operacion)|id de transaccion|transaccion|bancarizacion|referencia|comprobante|codigo)/
+const ET_PAGADOR = /(?:nombre del originante|cuenta de origen|originante|ordenante|remitente|titular de origen|titular origen|enviado por|realizado por|pagador|^de(?= ?:))/
 // Etiqueta de n° de transacción con número delante ("Nro. de transacción"), más segura que "transacción" sola
 const ET_OPERACION_N = /(?:n(?:ro|umero|o|°|º)?\.? ?(?:de )?(?:transaccion|operacion|comprobante|tramite|bancarizacion)|codigo de (?:transaccion|operacion)|id de transaccion)/
 const ET_DESTINO = /(?:cuenta destino|cuenta de destino|cuenta abono|cuenta beneficiario|a la cuenta|destinatario|beneficiario|para|cuenta)/
@@ -55,7 +55,7 @@ function leerMontoDe(lineas, texto) {
   const v = valorTras(lineas, ET_MONTO, conMoneda)
   if (v) return leerMonto(v.match(/\d[\d.,]*(?:\s\d{3})*/)[0])
   // Yape: "¡Yapeaste!" y debajo "Bs 500" (el lector a veces ve "8s 500")
-  const iYape = lineas.findIndex((l) => /yapeaste/i.test(l))
+  const iYape = lineas.findIndex((l) => /yap\w{0,3}st/i.test(l))
   if (iYape >= 0) {
     for (const x of lineas.slice(iYape + 1, iYape + 3)) {
       const v = montoYape(x)
@@ -63,14 +63,19 @@ function leerMontoDe(lineas, texto) {
     }
   }
   // Si no hay etiqueta: la cifra que va junto a "Bs" o "BOB"
-  const m = texto.match(/(?:bs\.?|bob)[\s:]*([\d][\d.,]*)/i) || texto.match(/([\d][\d.,]*)\s*(?:bs\.?|bob)\b/i)
+  // (el lector a veces ve "Bs" como "ss", "8s" o "5s": Altoke "ss 30.00")
+  const m =
+    texto.match(/(?:bs\.?|bob)[\s:]*(\d[\d.,]*(?: \d{3}\b)*)/i) ||
+    texto.match(/(?:^|\n)\W*(?:ss|8s|5s|b5)\.?\s*(\d[\d.,]*(?: \d{3}\b)*)\s*(?:\n|$)/i) ||
+    texto.match(/([\d][\d.,]*)\s*(?:bs\.?|bob)\b/i)
   return m ? leerMonto(m[1]) : null
 }
 
 // Línea del monto de Yape. El "Bs" va pegado a la cifra y el lector lo ve
 // como "8s", "8", "5"…: "8200" es Bs 200 y "5980" es Bs 980.
 export function montoYape(linea) {
-  const t = linea.replace(/[^\dA-Za-z$.,\s]/g, '').trim()
+  // "1 000": el lector separa los miles con espacio
+  const t = linea.replace(/[^\dA-Za-z$.,\s]/g, '').trim().replace(/(\d) (?=\d{3}\b)/g, '$1')
   let m = t.match(/^(?:bs|8s|b5|bS|85|[b8536s$])\.?\s+(\d[\d.,]*)$/i) || t.match(/^(?:bs|8s|b5)\.?(\d[\d.,]*)$/i)
   if (m) return leerMonto(m[1])
   m = t.match(/^[b$]?(\d[\d.,]*)$/i)
@@ -87,12 +92,12 @@ function leerOperacion(lineas) {
   const valido = (s) => !esFecha.test(s) && !/cuenta|destino/i.test(s) && /\d{4,}/.test(s.replace(/[\s-]/g, ''))
   const v = valorTras(lineas, ET_OPERACION_N, valido) ?? valorTras(lineas, ET_OPERACION, valido)
   if (!v) return null
-  const m = v.match(/[A-Za-z0-9][A-Za-z0-9\-\s]{3,}[A-Za-z0-9]/)
-  return m ? m[0].replace(/\s+/g, '') : null
+  const m = v.match(/[A-Za-z0-9][A-Za-z0-9\-\s/]{3,}[A-Za-z0-9]/)
+  return m ? m[0].replace(/[\s/]+/g, '') : null
 }
 
 function leerFecha(texto) {
-  const t = normalizarLineas(texto)
+  const t = normalizarLineas(texto).replace(/(?<![\d/.-])(\d) (\d[/.-]\d{1,2}[/.-]\d{2,4}\b)/g, '$1$2')
   let d, mes, a
   let m = t.match(/\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})\b/)
   if (m) [, d, mes, a] = m
@@ -159,11 +164,17 @@ const FORMATOS = [['BNB', /se debito de su caja de ahorro|la suma de bs/]]
 
 /** Banco desde el que se pagó: ignora las líneas del banco destino. */
 function leerBanco(texto) {
-  const t = normalizarLineas(texto)
-    .split('\n')
-    .filter((l) => !/destino|destinatario|beneficiario/.test(l))
-    .join('\n')
-  return BANCOS.find(([, re]) => re.test(t))?.[0] ?? FORMATOS.find(([, re]) => re.test(t))?.[0] ?? null
+  // Fuera las líneas del destino y las 3 que siguen a "Para" / "Cuenta destino"
+  const lineas = normalizarLineas(texto).split('\n')
+  const fuera = new Set()
+  lineas.forEach((l, i) => {
+    if (/^(?:para|cuenta destino|cuenta de destino)$/.test(l.trim())) for (let k = i; k <= i + 3; k++) fuera.add(k)
+  })
+  const t = lineas.filter((l, i) => !fuera.has(i) && !/destino|destinatario|beneficiario/.test(l)).join('\n')
+  // El que aparece primero (el logo del banco de origen va arriba)
+  const hallados = BANCOS.map(([nombre, re]) => [nombre, t.search(re)]).filter(([, i]) => i >= 0)
+  hallados.sort((a, b) => a[1] - b[1])
+  return hallados[0]?.[0] ?? FORMATOS.find(([, re]) => re.test(t))?.[0] ?? null
 }
 
 /**

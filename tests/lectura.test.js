@@ -331,3 +331,29 @@ test('Yape: lectura completa con el Bs pegado', () => {
   assert.equal(r.monto, 200)
   assert.equal(r.operacion, '1100000001')
 })
+
+// ---------- Letras fantasma del lector (BNB 880 leído como 2880) ----------
+import { textoSinFantasmas } from '../src/lib/lectura/fantasmas.js'
+
+const palabra = (simbolos) => ({
+  text: simbolos.map(([t]) => t).join(''),
+  symbols: simbolos.map(([text, x0, x1]) => ({ text, bbox: { x0, x1 } })),
+})
+
+test('BNB: la raya fantasma antes del 880 no se lee como 2880', () => {
+  // Posiciones reales que dio el lector en el comprobante del usuario
+  const bloques = [{ paragraphs: [{ lines: [
+    { words: [palabra([['L', 400, 418], ['a', 422, 442]]), palabra([['s', 459, 475], ['u', 481, 499], ['m', 506, 538], ['a', 543, 562]]),
+      palabra([['d', 579, 599], ['e', 605, 624]]), palabra([['B', 644, 664], ['s', 668, 685], ['.', 690, 695], [':', 702, 707]]),
+      palabra([['2', 768, 770], ['8', 768, 788], ['8', 792, 812], ['0', 817, 838]])] },
+    { words: [palabra([['€', 768, 775], ['6', 768, 788], ['P', 794, 813], ['0', 817, 838], ['9', 842, 862]])] },
+  ] }] }]
+  const t = textoSinFantasmas(bloques)
+  assert.equal(t, 'La suma de Bs.: 880\n6P09')
+  assert.equal(leerComprobante(t, { cuentas }).monto, 880)
+})
+
+test('letras finas reales (1, punto) no se borran', () => {
+  const bloques = [{ paragraphs: [{ lines: [{ words: [palabra([['1', 100, 108], ['.', 112, 116], ['3', 120, 140], ['0', 144, 164], ['0', 168, 188]])] }] }] }]
+  assert.equal(textoSinFantasmas(bloques), '1.300')
+})

@@ -4,6 +4,8 @@
 // - Foto, o PDF que en realidad es una imagen: se lee con Tesseract (OCR en español).
 // Las librerías se cargan solo cuando hacen falta, para que la app abra rápido.
 
+import { textoSinFantasmas } from './fantasmas.js'
+
 const esPdf = (archivo) => archivo.type === 'application/pdf' || /\.pdf$/i.test(archivo.name)
 
 async function cargarPdf(archivo) {
@@ -81,8 +83,8 @@ async function ocr(imagen, alAvanzar) {
     })
   }
   const w = await workerOcr
-  const { data } = await w.recognize(await prepararImagen(imagen))
-  return data.text
+  const { data } = await w.recognize(await prepararImagen(imagen), {}, { text: true, blocks: true })
+  return data.blocks?.length ? textoSinFantasmas(data.blocks) : data.text
 }
 
 /**

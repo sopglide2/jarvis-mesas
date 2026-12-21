@@ -450,3 +450,34 @@ test('umbral adaptativo: lee letra oscura sobre fondo con sombra', async () => {
   assert.equal(bn[10 * w + 0], 0)
   assert.equal(bn[10 * w + 5], 255)
 })
+
+// ---------- BCP con monto enorme ("Bs. 800.00" leído como 8 / 300) ----------
+test('letra real con caja mal hecha (el 8 de 800) se queda si hay tinta antes', async () => {
+  const { textoSinFantasmas, medidorTinta } = await import('../src/lib/lectura/fantasmas.js')
+  // Posiciones reales: el 8 vino con caja 203-204 encima del 0; el dibujo del 8 está en 158-200
+  const W = 400, H = 500
+  const bn = new Uint8Array(W * H).fill(255)
+  for (let y = 433; y <= 487; y++) for (let x = 160; x <= 198; x += 2) bn[y * W + x] = 0
+  const bloques = [{ paragraphs: [{ lines: [{ words: [
+    { text: 'Bs.', symbols: [{ text: 'B', bbox: { x0: 57, x1: 94, y0: 434, y1: 486 } }, { text: 's', bbox: { x0: 98, x1: 127, y0: 448, y1: 487 } }, { text: '.', bbox: { x0: 134, x1: 141, y0: 480, y1: 486 } }] },
+    { text: '800.00', symbols: [['8', 203, 204], ['0', 203, 241], ['0', 248, 285], ['.', 291, 296], ['0', 299, 319], ['0', 322, 341]].map(([text, x0, x1]) => ({ text, bbox: { x0, x1, y0: 433, y1: 487 } })) },
+  ] }] }] }]
+  assert.equal(textoSinFantasmas(bloques, medidorTinta(bn, W, H)), 'Bs. 800.00')
+  // Sin tinta antes (como el 2880 del BNB), sí se quita
+  assert.equal(textoSinFantasmas(bloques, medidorTinta(new Uint8Array(W * H).fill(255), W, H)), 'Bs. 00.00')
+})
+
+test('líneas con letra muy grande se releen achicadas', async () => {
+  const { textoConGrandes } = await import('../src/lib/lectura/grandes.js')
+  const linea = (texto, y0, y1) => ({ bbox: { x0: 0, x1: 500, y0, y1 }, words: texto.split(' ').map((t) => ({ text: t })) })
+  const bloques = [{ paragraphs: [{ lines: [linea('Monto', 800, 830), linea('Bs. 300.00', 866, 974), linea('Fecha 17/12/2026', 1000, 1030)] }] }]
+  const pedidos = []
+  const releer = async (caja, factor) => {
+    pedidos.push(Math.round(factor * 100) / 100)
+    return [{ paragraphs: [{ lines: [linea('Bs. 800.00', 0, 45)] }] }]
+  }
+  const t = await textoConGrandes(bloques, releer)
+  assert.equal(t, 'Monto\nBs. 800.00\nFecha 17/12/2026')
+  assert.deepEqual(pedidos, [0.42]) // solo la línea grande, achicada a 45px
+  assert.equal(leerComprobante(t, { cuentas }).monto, 800)
+})

@@ -4,7 +4,8 @@
 // - Foto, o PDF que en realidad es una imagen: se lee con Tesseract (OCR en español).
 // Las librerías se cargan solo cuando hacen falta, para que la app abra rápido.
 
-import { textoSinFantasmas } from './fantasmas.js'
+import { medidorTinta } from './fantasmas.js'
+import { textoConGrandes } from './grandes.js'
 import { umbralAdaptativo } from './umbral.js'
 
 const esPdf = (archivo) => archivo.type === 'application/pdf' || /\.pdf$/i.test(archivo.name)
@@ -73,7 +74,25 @@ async function prepararImagen(origen, adaptativo) {
   const bn = adaptativo ? umbralAdaptativo(gris, canvas.width, canvas.height) : gris.map((l) => (l < 190 ? 0 : 255))
   for (let i = 0; i < px.length; i += 4) px[i] = px[i + 1] = px[i + 2] = bn[i / 4]
   ctx.putImageData(datos, 0, 0)
-  return canvas
+  return { canvas, bn }
+}
+
+/** Un pedazo del canvas, achicado y con margen blanco, para releerlo solo. */
+function recorte(canvas, caja, factor) {
+  const m = 10
+  const x = Math.max(0, caja.x0 - m)
+  const y = Math.max(0, caja.y0 - m)
+  const w = Math.min(canvas.width, caja.x1 + m) - x
+  const h = Math.min(canvas.height, caja.y1 + m) - y
+  const borde = 20
+  const c = document.createElement('canvas')
+  c.width = Math.round(w * factor) + borde * 2
+  c.height = Math.round(h * factor) + borde * 2
+  const ctx = c.getContext('2d')
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, c.width, c.height)
+  ctx.drawImage(canvas, x, y, w, h, borde, borde, Math.round(w * factor), Math.round(h * factor))
+  return c
 }
 
 let workerOcr = null
@@ -85,8 +104,12 @@ async function ocr(imagen, alAvanzar, adaptativo) {
     })
   }
   const w = await workerOcr
-  const { data } = await w.recognize(await prepararImagen(imagen, adaptativo), {}, { text: true, blocks: true })
-  return data.blocks?.length ? textoSinFantasmas(data.blocks) : data.text
+  const { canvas, bn } = await prepararImagen(imagen, adaptativo)
+  const { data } = await w.recognize(canvas, {}, { text: true, blocks: true })
+  if (!data.blocks?.length) return data.text
+  const releer = async (caja, factor) =>
+    (await w.recognize(recorte(canvas, caja, factor), {}, { blocks: true })).data.blocks
+  return textoConGrandes(data.blocks, releer, medidorTinta(bn, canvas.width, canvas.height))
 }
 
 /**

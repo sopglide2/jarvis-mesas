@@ -124,18 +124,47 @@ function leerFecha(texto) {
   return `${a}-${pad(mes)}-${pad(d)}T${pad(hora)}:${pad(h ? h[2] : 0)}:00-04:00`
 }
 
-/** Cuenta destino: por nombre (PACHA SUNSET) o por los últimos dígitos (…307). */
-function leerCuenta(lineas, texto, cuentas) {
-  const t = normalizar(texto)
-  for (const c of cuentas) {
-    if (c.nombre && t.includes(normalizar(c.nombre))) {
-      return { cuenta: c, leida: c.nombre }
+// Datos de quien paga: nunca se toman como cuenta destino.
+const ET_ORIGEN = /\b(?:origen|originante|ordenante|remitente|se debito|debitado de|de la cuenta|desde la cuenta|realizado por|enviado por|pagador)\b/
+const ET_DESTINO_TITULO = /\b(?:para|destino|destinatario|beneficiario|a la cuenta|a nombre de|se acredito|cuenta abono)\b/
+
+/**
+ * Qué líneas son del que paga. La línea con la etiqueta y, si la etiqueta va
+ * sola ("Cuenta origen", "De"), las que siguen hasta 4 o hasta el destino.
+ */
+export function lineasDeOrigen(lineas) {
+  const n = lineas.map(normalizar)
+  const origen = new Set()
+  n.forEach((l, i) => {
+    const sola = l.replace(/[:\s]+$/, '') === 'de'
+    if (!sola && !ET_ORIGEN.test(l) && !/^de [a-z]{3,}/.test(l)) return
+    if (/^de [a-z]{3,}/.test(l) && /^de bolivia\b/.test(l)) return
+    origen.add(i)
+    // Etiqueta sola (sin cifras ni nombre largo detrás): las siguientes también
+    const resto = l.replace(ET_ORIGEN, '').replace(/^de\b/, '').replace(/[^a-z0-9]/g, '')
+    if (sola || resto.length <= 8) {
+      for (let k = i + 1; k <= i + 4 && k < n.length; k++) {
+        if (ET_DESTINO_TITULO.test(n[k])) break
+        origen.add(k)
+      }
     }
-  }
+  })
+  return origen
+}
+
+/**
+ * Cuenta destino: por los últimos dígitos (…307) o por el nombre/titular.
+ * Solo mira las líneas del destino: si la cuenta de quien paga termina igual,
+ * no se confunde.
+ */
+function leerCuenta(lineas, texto, cuentas) {
+  const origen = lineasDeOrigen(lineas)
+  const lineasDestino = lineas.filter((_, i) => !origen.has(i))
+  const textoDestino = lineasDestino.join('\n')
+  const t = normalizar(textoDestino)
   // Números de cuenta, completos u ocultos: 201-5091234-3-07, 201****307, ****307
-  const destino = valorTras(lineas, ET_DESTINO, (s) => /\d{3,}/.test(s)) ?? ''
-  const fuentes = [destino, texto]
-  for (const f of fuentes) {
+  const destino = valorTras(lineasDestino, ET_DESTINO, (s) => /\d{3,}/.test(s)) ?? ''
+  for (const f of [destino, textoDestino]) {
     const numeros = f.match(/[\d*xX•][\d*xX•\-\s]{2,}\d/g) ?? []
     for (const num of numeros) {
       const digitos = num.replace(/[^\d]/g, '')
@@ -146,7 +175,10 @@ function leerCuenta(lineas, texto, cuentas) {
       }
     }
   }
-  // Al final, por el nombre del titular (cuentas que no muestran número, como MAMA)
+  // Sin número: por el nombre de la cuenta o de su titular (MAMA no muestra número)
+  for (const c of cuentas) {
+    if (c.nombre && t.includes(normalizar(c.nombre))) return { cuenta: c, leida: c.nombre }
+  }
   for (const c of cuentas) {
     const nombre = (c.titular ?? []).find((n) => n && t.includes(normalizar(n)))
     if (nombre) return { cuenta: c, leida: nombre }
